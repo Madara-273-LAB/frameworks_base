@@ -320,4 +320,7 @@
     <!-- Now Playing -->
     <item type="id" name="now_playing_view" />
 
+    <!-- Now Playing -->
+    <item type="id" name="now_playing_view" />
+
 </resources>
