@@ -141,7 +141,7 @@ internal class WaveformStyleRenderer(
             canvas.drawLine(barCenters[0], viewH, barCenters[0], top0, waveformPaint)
         }
     }
-    
+
     override fun cleanup() {
         barCenters = FloatArray(0)
         currentHeights = FloatArray(0)
