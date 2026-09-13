@@ -1922,7 +1922,10 @@ public class ActivityTaskSupervisor implements RecentTasks.Callbacks {
             }
             mBalController.checkActivityAllowedToClearTask(
                             task, callingUid, callingPid, callerActivityClassName);
-            AxSandboxService.get().removeTask(task, reason);
+            final AxSandboxService sandboxService = AxSandboxService.get();
+            if (sandboxService != null) {
+                sandboxService.removeTask(task, reason);
+            }
             GameSpaceService.get().removeTask(task, reason);
         } finally {
             task.mInRemoveTask = false;
