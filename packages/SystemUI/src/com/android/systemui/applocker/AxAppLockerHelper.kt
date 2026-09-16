@@ -172,7 +172,7 @@ class AxAppLockerHelper @Inject constructor(
 
     fun getState(packageName: String): AppLockState = getState(packageName, UserHandle.USER_SYSTEM)
 
-    private fun getState(packageName: String, userId: Int): AppLockState {
+    fun getState(packageName: String, userId: Int): AppLockState {
         if (packageName.isBlank()) return AppLockState.NONE
         val manager = getService() ?: return AppLockState.NONE
         return try {
@@ -183,17 +183,18 @@ class AxAppLockerHelper @Inject constructor(
         }
     }
 
-    fun hasAppLock(packageName: String): Boolean {
+    fun hasAppLock(packageName: String, userId: Int = UserHandle.USER_SYSTEM): Boolean {
         if (packageName.isBlank()) return false
-        hasLockCache[packageName]?.let { return it }
-        val hasLock = getState(packageName).hasAppLock()
-        hasLockCache[packageName] = hasLock
+        val cacheKey = "$packageName:$userId"
+        hasLockCache[cacheKey]?.let { return it }
+        val hasLock = getState(packageName, userId).hasAppLock()
+        hasLockCache[cacheKey] = hasLock
         return hasLock
     }
 
     fun needsAuth(packageName: String, userId: Int): Boolean {
         if (packageName.isBlank()) return false
-        if (!hasAppLock(packageName)) return false
+        if (!hasAppLock(packageName, userId)) return false
         val key = sessionKey(userId, packageName)
         if (notifUnlocks.contains(key)) return false
         sessionAuthCache[key]?.let { return it }
