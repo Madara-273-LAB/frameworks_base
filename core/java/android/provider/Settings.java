@@ -8105,7 +8105,13 @@ public final class Settings {
          */
         public static final String NOTIFICATION_ICONS_CENTER_ALIGNED = "notification_icons_center_aligned";
 
-	/**
+        /**
+         * @hide
+         */
+        public static final String LOCK_SCREEN_NOTIFICATIONS_ANCHOR_POSITION =
+                "lock_screen_notifications_anchor_position";
+
+        /**
          * @hide
          */
         public static final String HIDE_STATUS_BAR_IN_SCREENSHOT = "hide_status_bar_in_screenshot";
