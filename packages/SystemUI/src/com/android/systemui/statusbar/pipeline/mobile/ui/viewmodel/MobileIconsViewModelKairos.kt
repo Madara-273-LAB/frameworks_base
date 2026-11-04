@@ -171,6 +171,7 @@ constructor(
             override val carrierNetworkChangeActive: State<Boolean> =
                 latest(false) { carrierNetworkChangeActive }
             override val shouldShowFourgIcon: State<Boolean> = latest(false) { shouldShowFourgIcon }
+            override val fiveGStyle: State<Int> = latest(0) { fiveGStyle }
             override val disableStackedMobileIcons: State<Boolean> = latest(false) { disableStackedMobileIcons }
             override val isMobileHd: State<Boolean> = latest(false) { isMobileHd }
             override val isMobileHdForceHidden: State<Boolean> = latest(true) { isMobileHdForceHidden }
