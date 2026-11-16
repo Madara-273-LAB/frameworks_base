@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: crDroid Android Project
+ * SPDX-FileCopyrightText: Lunaris AOSP
  * SPDX-License-Identifier: Apache-2.0
  */
 package com.android.systemui.clocks
@@ -9,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -31,11 +34,15 @@ import com.android.systemui.Dependency
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
 import com.android.systemui.tuner.TunerService
+import java.util.Collections
+import java.util.WeakHashMap
 
 class ClockStyle @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : RelativeLayout(context, attrs), TunerService.Tunable {
+
+    var isHomeScreenClock = false
 
     private val tunerService: TunerService = Dependency.get(TunerService::class.java)
     private val statusBarStateController: StatusBarStateController =
@@ -44,6 +51,7 @@ class ClockStyle @JvmOverloads constructor(
     private val random = java.util.Random()
 
     private var currentClockView: View? = null
+    private val clockBoundsMatrix = Matrix()
     private var clockStub: ViewStub? = null
     private var clockContainer: ViewGroup? = null
 
@@ -56,6 +64,9 @@ class ClockStyle @JvmOverloads constructor(
     private var clockOpacity = DEFAULT_OPACITY
     private var clockFrameMarginTop = DEFAULT_MARGIN_TOP
     private var clockSizeScale = DEFAULT_CLOCK_SIZE
+    private var homeClockSizeScale: Int? = null
+    private var homeClockMarginTop: Int? = null
+    private var homeClockMarginStart: Int? = null
     private var aodAnimEnabled = true
 
     private var lastUpdateTimeMillis = 0L
@@ -108,7 +119,7 @@ class ClockStyle @JvmOverloads constructor(
         override fun onStateChanged(newState: Int) {}
 
         override fun onDozingChanged(dozing: Boolean) {
-            if (isDozing == dozing) return
+            if (isHomeScreenClock || isDozing == dozing) return
             applyDozing(dozing)
         }
     }
@@ -122,6 +133,10 @@ class ClockStyle @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (callbacksRegistered) return
+        if (!isHomeScreenClock) {
+            lockscreenClocks.add(this)
+            HomeClockProvider.observeKeyguard()
+        }
 
         tunerService.addTunable(
             this,
@@ -132,10 +147,13 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_FRAME_MARGIN_TOP_KEY,
             CLOCK_SIZE_KEY,
             CLOCK_AOD_ANIM_KEY,
+            HOME_CLOCK_SIZE_KEY,
+            HOME_CLOCK_MARGIN_TOP_KEY,
+            HOME_CLOCK_MARGIN_START_KEY,
         )
         statusBarStateController.addCallback(statusBarStateListener)
 
-        isDozing = statusBarStateController.isDozing
+        isDozing = !isHomeScreenClock && statusBarStateController.isDozing
         if (isDozing) {
             applyClockAlpha()
             applyClockColors()
@@ -155,6 +173,7 @@ class ClockStyle @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        lockscreenClocks.remove(this)
         if (!callbacksRegistered) return
 
         statusBarStateController.removeCallback(statusBarStateListener)
@@ -171,7 +190,7 @@ class ClockStyle @JvmOverloads constructor(
         when (key) {
             CLOCK_STYLE_KEY -> {
                 clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
-                if (clockStyle != 0) {
+                if (!isHomeScreenClock && clockStyle != 0) {
                     Settings.Secure.putIntForUser(
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
@@ -203,6 +222,18 @@ class ClockStyle @JvmOverloads constructor(
                 clockSizeScale = TunerService.parseInteger(newValue, DEFAULT_CLOCK_SIZE)
                     .coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE)
                 applyClockScale()
+            }
+            HOME_CLOCK_SIZE_KEY -> {
+                homeClockSizeScale = newValue?.toIntOrNull()?.coerceIn(25, MAX_CLOCK_SIZE)
+                if (isHomeScreenClock) applyClockScale()
+            }
+            HOME_CLOCK_MARGIN_TOP_KEY -> {
+                homeClockMarginTop = newValue?.toIntOrNull()?.coerceIn(0, 2000)
+                if (isHomeScreenClock) updateClockFrameMargin()
+            }
+            HOME_CLOCK_MARGIN_START_KEY -> {
+                homeClockMarginStart = newValue?.toIntOrNull()?.coerceIn(-2000, 2000)
+                if (isHomeScreenClock) updateClockFrameMargin()
             }
             CLOCK_AOD_ANIM_KEY -> {
                 aodAnimEnabled = TunerService.parseInteger(newValue, 1) != 0
@@ -289,6 +320,24 @@ class ClockStyle @JvmOverloads constructor(
             forceTimeUpdate()
         }
     }
+
+    internal fun clockBounds(rootTransform: Matrix? = null, bounds: RectF = RectF()): RectF? {
+        val view = currentClockView ?: return null
+        if (!view.isAttachedToWindow || !view.isLaidOut || view.visibility != View.VISIBLE) return null
+        val matrix = clockBoundsMatrix
+        if (rootTransform == null) {
+            if (!ClockViewTransform.toGlobal(view, matrix)) return null
+        } else {
+            if (!ClockViewTransform.toAncestor(view, this, matrix)) return null
+            matrix.postConcat(rootTransform)
+        }
+        bounds.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        matrix.mapRect(bounds)
+        return bounds.takeUnless { it.isEmpty }
+    }
+
+    internal val transitionPadding: Float
+        get() = 8f * resources.displayMetrics.density
 
     private fun forceTimeUpdate() {
         if (currentClockView == null) return
@@ -377,7 +426,13 @@ class ClockStyle @JvmOverloads constructor(
     private fun updateClockFrameMargin() {
         val clockFrame = findViewById<View?>(R.id.clock_frame) ?: return
         val params = clockFrame.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        params.topMargin = (clockFrameMarginTop * resources.displayMetrics.density).toInt()
+        val density = resources.displayMetrics.density
+        val marginTop = if (isHomeScreenClock) homeClockMarginTop ?: clockFrameMarginTop
+            else clockFrameMarginTop
+        params.topMargin = (marginTop * density).toInt()
+        if (isHomeScreenClock) {
+            clockFrame.translationX = (homeClockMarginStart ?: 0) * density
+        }
         clockFrame.layoutParams = params
     }
 
@@ -435,7 +490,7 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun getScaleFactor(): Float =
-        clockSizeScale.coerceIn(MIN_CLOCK_SIZE, MAX_CLOCK_SIZE) / 100f
+        (if (isHomeScreenClock) homeClockSizeScale ?: clockSizeScale else clockSizeScale) / 100f
 
     private fun applyClockScale() {
         val view = currentClockView ?: return
@@ -517,6 +572,20 @@ class ClockStyle @JvmOverloads constructor(
     private fun isNoColorClock(style: Int): Boolean = NO_COLOR_CLOCKS.contains(style)
 
     companion object {
+        private val lockscreenClocks = Collections.newSetFromMap(WeakHashMap<ClockStyle, Boolean>())
+
+        internal fun lockscreenClock(displayId: Int): ClockStyle? =
+            lockscreenClocks.firstOrNull {
+                it.id == R.id.clock_ls && it.isShown && it.alpha > 0f &&
+                    it.display?.displayId == displayId && it.clockBounds() != null
+            } ?: lockscreenClocks.firstOrNull {
+                it.isShown && it.alpha > 0f && it.display?.displayId == displayId &&
+                    it.clockBounds() != null
+            }
+
+        internal fun unlockClocks(): List<ClockStyle> = lockscreenClocks
+            .mapNotNull { it.display?.displayId }.distinct().mapNotNull(::lockscreenClock)
+
         private val CLOCK_LAYOUTS = intArrayOf(
             0,
             R.layout.keyguard_clock_oos,            // 1
@@ -615,6 +684,10 @@ class ClockStyle @JvmOverloads constructor(
         @JvmField val CLOCK_FRAME_MARGIN_TOP_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_MARGIN_TOP
         @JvmField val CLOCK_SIZE_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_SIZE
         @JvmField val CLOCK_AOD_ANIM_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_AOD_ANIM
+
+        const val HOME_CLOCK_SIZE_KEY = "lock_screen_home_clock_size"
+        const val HOME_CLOCK_MARGIN_TOP_KEY = "lock_screen_home_clock_margin_top"
+        const val HOME_CLOCK_MARGIN_START_KEY = "lock_screen_home_clock_margin_start"
 
         const val COLOR_MODE_DEFAULT = "default"
         const val COLOR_MODE_ACCENT = "accent"
