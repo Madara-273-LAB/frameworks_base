@@ -29,6 +29,9 @@ import android.content.res.Resources;
 import android.content.res.Resources.NotFoundException;
 import android.content.res.Resources.Theme;
 import android.content.res.XmlResourceParser;
+import android.graphics.animation.HasNativeInterpolator;
+import android.graphics.animation.NativeInterpolator;
+import android.graphics.animation.NativeInterpolatorFactory;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.os.SystemClock;
@@ -883,7 +886,10 @@ public class AnimationUtils {
     }
 
     /** @hide */
-    public static final class SpringInterpolator implements Interpolator {
+    @HasNativeInterpolator
+    public static final class SpringInterpolator implements Interpolator, NativeInterpolator {
+        private static final int LUT_SIZE = 256;
+        private final float[] mLut = new float[LUT_SIZE + 1];
         private final float mDampingRatio;
         private final float mOmega0;
         private final long mDurationMs;
@@ -904,6 +910,12 @@ public class AnimationUtils {
             mDurationSec = mDurationMs / 1000f;
             mEndOutput = rawSpring(mDurationSec);
             mEndGap = 1.0f - mEndOutput;
+            for (int i = 0; i <= LUT_SIZE; i++) {
+                float t = (float) i / LUT_SIZE;
+                mLut[i] = rawSpring(t * mDurationSec) + mEndGap * t;
+            }
+            mLut[0] = 0f;
+            mLut[LUT_SIZE] = 1f;
         }
 
         public long getDurationMs() {
@@ -933,6 +945,11 @@ public class AnimationUtils {
         @Override
         public float getInterpolation(float input) {
             return rawSpring(input * mDurationSec) + mEndGap * input;
+        }
+
+        @Override
+        public long createNativeInterpolator() {
+            return NativeInterpolatorFactory.createLutInterpolator(mLut);
         }
     }
 }
