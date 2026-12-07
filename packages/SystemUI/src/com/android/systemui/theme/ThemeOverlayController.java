@@ -160,7 +160,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     // UI contrast as reported by UiModeManager
     private double mContrast = 0.0;
     private double mChromaBoost = 0.0;
-    private boolean mIsFidelityEnabled = true;
+    private boolean mIsFidelityEnabled = false;
     private double mChromaAccent1 = 0.0;
     private double mChromaAccent2 = 0.0;
     private double mChromaAccent3 = 0.0;
@@ -705,6 +705,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         final String overlayPackageJson = mSecureSettings.getStringForUser(
                 Settings.Secure.THEME_CUSTOMIZATION_OVERLAY_PACKAGES,
                 mUserTracker.getUserId());
+        mIsFidelityEnabled = false;
         if (!TextUtils.isEmpty(overlayPackageJson)) {
             try {
                 JSONObject object = new JSONObject(overlayPackageJson);
