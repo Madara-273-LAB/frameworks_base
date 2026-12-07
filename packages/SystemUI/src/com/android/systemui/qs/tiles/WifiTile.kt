@@ -54,6 +54,8 @@ import com.android.systemui.qs.tiles.impl.wifi.ui.mapper.WifiTileMapper
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.shared.ui.model.SignalIcon
 import javax.inject.Inject
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Quick settings tile: Wifi */
@@ -73,6 +75,7 @@ constructor(
     private val dataInteractor: WifiTileDataInteractor,
     private val tileMapper: WifiTileMapper,
     private val userActionInteractor: WifiTileUserActionInteractor,
+    @Background private val backgroundContext: CoroutineContext,
 ) :
     QSTileImpl<QSTile.State?>(
         host,
@@ -92,6 +95,7 @@ constructor(
     private val dataController: DataUsageController = DataUsageController(mContext)
     private var showDataUsage: Boolean = false
     private val settingsObserver: SettingsObserver = SettingsObserver(mainHandler)
+    private var toggleJob: Job? = null
 
     init {
         lifecycle.coroutineScope.launch {
@@ -149,7 +153,13 @@ constructor(
     }
 
     override fun handleClick(expandable: Expandable?) {
-        userActionInteractor.handleSecondaryClick(expandable)
+        if (toggleJob?.isActive == true) return
+
+        // Wi-Fi binder calls, including startScan(), can wait for the HAL for seconds.
+        // Keep them off the shared QS looper so other tiles can still process events.
+        toggleJob = lifecycle.coroutineScope.launch(backgroundContext) {
+            userActionInteractor.handleSecondaryClick(expandable)
+        }
     }
 
     override fun handleSecondaryClick(expandable: Expandable?) {

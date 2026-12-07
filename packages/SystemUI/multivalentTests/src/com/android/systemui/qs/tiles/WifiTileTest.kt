@@ -41,7 +41,8 @@ import com.android.systemui.qs.tiles.impl.wifi.ui.mapper.WifiTileMapper
 import com.android.systemui.res.R
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -51,6 +52,8 @@ import org.mockito.Mockito.mock
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
+import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -74,6 +77,8 @@ class WifiTileTest : SysuiTestCase() {
 
     private lateinit var testableLooper: TestableLooper
     private lateinit var underTest: WifiTile
+    private val toggleScheduler = TestCoroutineScheduler()
+    private val toggleDispatcher = StandardTestDispatcher(toggleScheduler)
     private val tileDataFlow =
         MutableStateFlow<WifiTileModel>(mock(WifiTileModel.Inactive::class.java))
 
@@ -114,6 +119,7 @@ class WifiTileTest : SysuiTestCase() {
                 dataInteractor,
                 tileMapper,
                 userActionInteractor,
+                toggleDispatcher,
             )
 
         underTest.initialize()
@@ -140,12 +146,20 @@ class WifiTileTest : SysuiTestCase() {
     }
 
     @Test
-    fun click_callsUserActionInteractor() = runTest {
+    fun click_queuesToggleWithoutBlockingTileLooper() {
         val expandable = mock(Expandable::class.java)
         underTest.click(expandable)
         testableLooper.processAllMessages()
 
-        verify(userActionInteractor).handleClick(expandable)
+        verify(userActionInteractor, never()).handleSecondaryClick(any())
+
+        var looperResponded = false
+        Handler(testableLooper.looper).post { looperResponded = true }
+        testableLooper.processAllMessages()
+        assertThat(looperResponded).isTrue()
+
+        toggleScheduler.runCurrent()
+        verify(userActionInteractor).handleSecondaryClick(expandable)
     }
 
     @Test
@@ -153,8 +167,25 @@ class WifiTileTest : SysuiTestCase() {
         val expandable = mock(Expandable::class.java)
         underTest.secondaryClick(expandable)
         testableLooper.processAllMessages()
+        toggleScheduler.runCurrent()
 
         verify(userActionInteractor).handleSecondaryClick(expandable)
+    }
+
+    @Test
+    fun clicks_whileTogglePending_doNotQueueMoreToggles() {
+        val expandable = mock(Expandable::class.java)
+        underTest.click(expandable)
+        underTest.click(expandable)
+        testableLooper.processAllMessages()
+
+        toggleScheduler.runCurrent()
+        verify(userActionInteractor, times(1)).handleSecondaryClick(expandable)
+
+        underTest.click(expandable)
+        testableLooper.processAllMessages()
+        toggleScheduler.runCurrent()
+        verify(userActionInteractor, times(2)).handleSecondaryClick(expandable)
     }
 
     @Test
