@@ -911,8 +911,8 @@ class HomeClockProvider : ContentProvider() {
                 syncUnlock(request)
                 return
             }
-            if (!isEnabled(request.context, request.uid) || !isHomeUnderneath(request.context) ||
-                !ValueAnimator.areAnimatorsEnabled()) {
+            if (!ValueAnimator.areAnimatorsEnabled() ||
+                !request.started && !isHomeUnderneath(request.context)) {
                 resetUnlock()
                 return
             }
