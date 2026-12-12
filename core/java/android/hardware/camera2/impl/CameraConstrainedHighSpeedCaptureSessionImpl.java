@@ -30,6 +30,7 @@ import android.hardware.camera2.params.HighSpeedVideoConfiguration;
 import android.hardware.camera2.utils.SurfaceUtils;
 import android.os.Handler;
 import android.os.ConditionVariable;
+import android.os.SystemProperties;
 import android.util.Range;
 import android.util.Log;
 import android.util.Size;
@@ -57,6 +58,9 @@ import static com.android.internal.util.Preconditions.*;
 
 public class CameraConstrainedHighSpeedCaptureSessionImpl
         extends CameraConstrainedHighSpeedCaptureSession implements CameraCaptureSessionCore {
+    private static final boolean OPLUS_CAMERA_COMPAT =
+            SystemProperties.getBoolean("ro.camera.oplus_compat", false);
+
     private final CameraCharacteristics mCharacteristics;
     private final CameraCaptureSessionImpl mSessionImpl;
     private final ConditionVariable mInitialized = new ConditionVariable();
@@ -102,16 +106,16 @@ public class CameraConstrainedHighSpeedCaptureSessionImpl
 
         // Check the high speed video fps ranges for video size and find the min value from the list
         // and assign it to previewFps which will be used to calculate the requestList size.
-        // Privileged apps skip the surface size check above, so a target can be larger than
-        // any advertised high speed size. getTargets() has no stable order: take the fps
-        // ranges from a target whose size is a high speed size instead of whichever is first.
-        List<Size> highSpeedSizes = Arrays.asList(config.getHighSpeedVideoSizes());
         Size highSpeedSize = SurfaceUtils.getSurfaceSize(outputSurfaces.iterator().next());
-        for (Surface surface : outputSurfaces) {
-            Size surfaceSize = SurfaceUtils.getSurfaceSize(surface);
-            if (highSpeedSizes.contains(surfaceSize)) {
-                highSpeedSize = surfaceSize;
-                break;
+        if (OPLUS_CAMERA_COMPAT) {
+            // OOS Camera can use a recording target larger than the advertised high-speed sizes.
+            List<Size> highSpeedSizes = Arrays.asList(config.getHighSpeedVideoSizes());
+            for (Surface surface : outputSurfaces) {
+                Size surfaceSize = SurfaceUtils.getSurfaceSize(surface);
+                if (highSpeedSizes.contains(surfaceSize)) {
+                    highSpeedSize = surfaceSize;
+                    break;
+                }
             }
         }
         Range<Integer>[] highSpeedFpsRanges = config.getHighSpeedVideoFpsRangesFor(highSpeedSize);
