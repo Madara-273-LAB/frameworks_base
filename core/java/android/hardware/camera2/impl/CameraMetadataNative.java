@@ -76,6 +76,7 @@ import android.os.Build;
 import android.os.Parcel;
 import android.os.Parcelable;
 import android.os.ServiceSpecificException;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.Range;
 import android.util.Size;
@@ -292,6 +293,11 @@ public class CameraMetadataNative implements Parcelable {
             mHasTag = true;
             mTag = tag;
         }
+
+        /**
+         * Uptime until which a failed lookup of this key's tag is not repeated.
+         */
+        private long mTagMissingUntil;
 
         /**
          * Get the raw class backing the type {@code T} for this key.
@@ -604,6 +610,9 @@ public class CameraMetadataNative implements Parcelable {
         return getBase(key.getNativeKey());
     }
 
+    // How long a key whose tag lookup failed is treated as absent before it is looked up again.
+    private static final long TAG_MISSING_RETRY_MS = 5000;
+
     private <T> T getBase(Key<T> key) {
         try {
             int tag, nativeType;
@@ -612,7 +621,19 @@ public class CameraMetadataNative implements Parcelable {
                 if (key.hasTag()) {
                     tag = key.getTag();
                 } else {
-                    tag = nativeGetTagFromKeyLocal(mMetadataPtr, key.getName());
+                    // A key the HAL does not define stays undefined. Looking it up again for
+                    // every result costs a native lookup, an error log line and an exception
+                    // each time, so remember the miss for a while.
+                    final long now = SystemClock.uptimeMillis();
+                    if (now < key.mTagMissingUntil) {
+                        return null;
+                    }
+                    try {
+                        tag = nativeGetTagFromKeyLocal(mMetadataPtr, key.getName());
+                    } catch (IllegalArgumentException e) {
+                        key.mTagMissingUntil = now + TAG_MISSING_RETRY_MS;
+                        return null;
+                    }
                     key.cacheTag(tag);
                 }
                 values = readValues(tag);
@@ -2002,7 +2023,17 @@ public class CameraMetadataNative implements Parcelable {
             if (key.hasTag()) {
                 tag = key.getTag();
             } else {
-                tag = nativeGetTagFromKeyLocal(mMetadataPtr, key.getName());
+                // Same as in getBase(): do not repeat a failed lookup for every request.
+                final long now = SystemClock.uptimeMillis();
+                if (now < key.mTagMissingUntil) {
+                    return;
+                }
+                try {
+                    tag = nativeGetTagFromKeyLocal(mMetadataPtr, key.getName());
+                } catch (IllegalArgumentException e) {
+                    key.mTagMissingUntil = now + TAG_MISSING_RETRY_MS;
+                    return;
+                }
                 key.cacheTag(tag);
             }
             if (value == null) {

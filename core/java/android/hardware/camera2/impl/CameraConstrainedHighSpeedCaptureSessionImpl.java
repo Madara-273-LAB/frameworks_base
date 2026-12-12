@@ -102,8 +102,19 @@ public class CameraConstrainedHighSpeedCaptureSessionImpl
 
         // Check the high speed video fps ranges for video size and find the min value from the list
         // and assign it to previewFps which will be used to calculate the requestList size.
-        Range<Integer>[] highSpeedFpsRanges = config.getHighSpeedVideoFpsRangesFor(
-                SurfaceUtils.getSurfaceSize(outputSurfaces.iterator().next()));
+        // Privileged apps skip the surface size check above, so a target can be larger than
+        // any advertised high speed size. getTargets() has no stable order: take the fps
+        // ranges from a target whose size is a high speed size instead of whichever is first.
+        List<Size> highSpeedSizes = Arrays.asList(config.getHighSpeedVideoSizes());
+        Size highSpeedSize = SurfaceUtils.getSurfaceSize(outputSurfaces.iterator().next());
+        for (Surface surface : outputSurfaces) {
+            Size surfaceSize = SurfaceUtils.getSurfaceSize(surface);
+            if (highSpeedSizes.contains(surfaceSize)) {
+                highSpeedSize = surfaceSize;
+                break;
+            }
+        }
+        Range<Integer>[] highSpeedFpsRanges = config.getHighSpeedVideoFpsRangesFor(highSpeedSize);
         Log.v(TAG, "High speed fps ranges: " + Arrays.toString(highSpeedFpsRanges));
         int previewFps = Integer.MAX_VALUE;
         for (Range<Integer> range : highSpeedFpsRanges) {
