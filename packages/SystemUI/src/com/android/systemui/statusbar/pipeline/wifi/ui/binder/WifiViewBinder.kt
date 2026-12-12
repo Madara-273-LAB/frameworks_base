@@ -111,6 +111,7 @@ object WifiViewBinder {
 
                 launch {
                     var lastWifiRes = 0
+                    var wasWifiIconVisible = false
 
                     val refreshCallback = Runnable {
                         if (lastWifiRes == 0) return@Runnable
@@ -127,7 +128,13 @@ object WifiViewBinder {
 
                     try {
                         viewModel.wifiIcon.collect { wifiIcon ->
-                            view.isVisible = wifiIcon is WifiIcon.Visible
+                            val isWifiIconVisible = wifiIcon is WifiIcon.Visible
+                            view.isVisible = isWifiIconVisible
+                            if (isWifiIconVisible && !wasWifiIconVisible) {
+                                // The container may have measured this view while the icon was hidden.
+                                view.requestLayout()
+                            }
+                            wasWifiIconVisible = isWifiIconVisible
                             if (wifiIcon is WifiIcon.Visible) {
                                 lastWifiRes = wifiIcon.res
                                 val themedDrawable = ThemeIconController

@@ -847,7 +847,8 @@ private fun applyOverlapState(
 
     for (i in 0 until statusIconContainer.childCount) {
         val child = statusIconContainer.getChildAt(i)
-        if (child.width == 0) continue
+        // The icon's binder owns GONE. The island only temporarily makes icons INVISIBLE.
+        if (child.visibility == View.GONE || child.width == 0) continue
         child.getLocationInWindow(loc)
         childRect.set(loc[0], loc[1], loc[0] + child.width, loc[1] + child.height)
         val overlaps = android.graphics.Rect.intersects(childRect, islandBounds)
