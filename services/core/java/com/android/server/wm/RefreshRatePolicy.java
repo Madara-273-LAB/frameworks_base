@@ -20,6 +20,7 @@ import static android.hardware.display.DisplayManager.SWITCHING_TYPE_NONE;
 import static android.hardware.display.DisplayManager.SWITCHING_TYPE_RENDER_FRAME_RATE_ONLY;
 
 import android.hardware.display.DisplayManager;
+import android.os.SystemProperties;
 import android.view.Display;
 import android.view.Display.Mode;
 import android.view.DisplayInfo;
@@ -34,6 +35,8 @@ import java.util.Objects;
  * Policy to select a lower refresh rate for the display if applicable.
  */
 class RefreshRatePolicy {
+    private static final boolean OPLUS_CAMERA_COMPAT =
+            SystemProperties.getBoolean("ro.camera.oplus_compat", false);
 
     class PackageRefreshRate {
         private final HashMap<String, RefreshRateRange> mPackages = new HashMap<>();
@@ -132,7 +135,23 @@ class RefreshRatePolicy {
             // Unspecified, use default mode.
             return 0;
         }
-        return preferredDisplayModeId;
+        if (!OPLUS_CAMERA_COMPAT || mDisplayInfo.displayId != Display.DEFAULT_DISPLAY) {
+            return preferredDisplayModeId;
+        }
+        final String packageName = w.getOwningPackage();
+        if (!"com.oplus.camera".equals(packageName) && !"com.oneplus.gallery".equals(packageName)) {
+            return preferredDisplayModeId;
+        }
+
+        // Keep the display's preferred resolution when the camera and gallery request a rate.
+        for (Mode mode : mDisplayInfo.appsSupportedModes) {
+            if (mode.getModeId() == preferredDisplayModeId) {
+                final Mode matchingMode =
+                        mDisplayInfo.findDefaultModeByRefreshRate(mode.getRefreshRate());
+                return matchingMode != null ? matchingMode.getModeId() : 0;
+            }
+        }
+        return 0;
     }
 
     /**
