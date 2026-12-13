@@ -44,9 +44,11 @@ public class DisplayRefreshRateHelper {
         final Display.Mode mode = mContext.getDisplay().getMode();
         final Display.Mode[] modes = mContext.getDisplay().getSupportedModes();
         for (Display.Mode m : modes) {
+            final int refreshRate = (int) m.getRefreshRate();
             if (m.getPhysicalWidth() == mode.getPhysicalWidth() &&
-                    m.getPhysicalHeight() == mode.getPhysicalHeight()) {
-                mRefreshRateList.add((int) m.getRefreshRate());
+                    m.getPhysicalHeight() == mode.getPhysicalHeight() &&
+                    !mRefreshRateList.contains(refreshRate)) {
+                mRefreshRateList.add(refreshRate);
             }
         }
         mRefreshRateList.sort(Comparator.naturalOrder());
