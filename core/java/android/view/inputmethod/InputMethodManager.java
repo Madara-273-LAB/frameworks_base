@@ -4609,9 +4609,7 @@ public final class InputMethodManager {
     }
 
     /**
-     * Called when the IME switch button was clicked from the system. Depending on the number of
-     * enabled IME subtypes, this will either switch to the next IME/subtype, or show the input
-     * method picker dialog.
+     * Shows the input method picker when the system IME switch button is clicked.
      *
      * @param displayId The ID of the display where the input method picker dialog should be shown.
      *

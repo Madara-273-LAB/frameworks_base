@@ -93,7 +93,6 @@ import org.junit.runner.RunWith;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -937,7 +936,7 @@ public class InputMethodServiceTest {
     }
 
     /**
-     * Verifies that clicking on the IME switch button switches the input method subtype.
+     * Verifies that clicking the IME switch button opens the Input Method Switcher Menu.
      */
     @Test
     public void testImeSwitchButtonClick() throws Exception {
@@ -966,16 +965,16 @@ public class InputMethodServiceTest {
 
             final var imeSwitcherButton = getUiObject(By.res(INPUT_METHOD_NAV_IME_SWITCHER_ID));
             imeSwitcherButton.click();
-            mInstrumentation.waitForIdleSync();
 
-            final var newSubtype = mImm.getCurrentInputMethodSubtype();
-
-            assertWithMessage("Input method subtype was switched")
-                    .that(!Objects.equals(initialSubtype, newSubtype))
-                    .isTrue();
+            eventually(() -> assertWithMessage("Input Method Switcher Menu is shown")
+                    .that(isInputMethodPickerShown(mImm)).isTrue());
+            assertWithMessage("Input method subtype stays selected while the menu is open")
+                    .that(mImm.getCurrentInputMethodSubtype()).isEqualTo(initialSubtype);
 
             assertWithMessage("IME is still shown after IME Switcher button was clicked")
                     .that(mInputMethodService.isInputViewShown()).isTrue();
+
+            mUiDevice.pressBack();
         }
     }
 

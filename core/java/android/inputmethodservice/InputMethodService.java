@@ -4412,9 +4412,7 @@ public class InputMethodService extends AbstractInputMethodService {
     }
 
     /**
-     * Called when the IME switch button was clicked from the client. Depending on the number of
-     * enabled IME subtypes, this will either switch to the next IME/subtype, or show the input
-     * method picker dialog.
+     * Shows the input method picker when the client IME switch button is clicked.
      *
      * @hide
      */

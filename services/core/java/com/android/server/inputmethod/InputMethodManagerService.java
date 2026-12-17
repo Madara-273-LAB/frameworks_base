@@ -2706,18 +2706,16 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
             return false;
         }
 
-        return hasMultipleSubtypesForSwitcher(false /* nonAuxOnly */, userId);
+        return hasMultipleSubtypesForSwitcher(userId);
     }
 
     /**
      * Checks whether there at least two subtypes that should be shown for the IME switcher menu,
      * across all enabled IMEs for the given user.
      *
-     * @param nonAuxOnly whether to check only for non auxiliary subtypes.
-     * @param userId     the id of the user for which to check the number of subtypes.
+     * @param userId the id of the user for which to check the number of subtypes.
      */
-    private static boolean hasMultipleSubtypesForSwitcher(boolean nonAuxOnly,
-            @UserIdInt int userId) {
+    private static boolean hasMultipleSubtypesForSwitcher(@UserIdInt int userId) {
         final var settings = InputMethodSettingsRepository.get(userId);
         List<InputMethodInfo> imes = settings.getEnabledInputMethodListWithFilter(
                 InputMethodInfo::shouldShowInInputMethodPicker);
@@ -2748,9 +2746,7 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
                 }
             }
         }
-        if (nonAuxOnly) {
-            return nonAuxCount > 1;
-        } else if (nonAuxCount > 1 || auxCount > 1) {
+        if (nonAuxCount > 1 || auxCount > 1) {
             return true;
         } else if (nonAuxCount == 1 && auxCount == 1) {
             if (nonAuxSubtype != null && auxSubtype != null
@@ -4196,31 +4192,8 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
             Manifest.permission.WRITE_SECURE_SETTINGS})
     @Override
     public void onImeSwitchButtonClickFromSystem(int displayId) {
-        synchronized (ImfLock.class) {
-            final int userId = resolveImeUserIdFromDisplayIdLocked(displayId);
-            final var userData = getUserData(userId);
-
-            onImeSwitchButtonClickLocked(displayId, userData);
-        }
-    }
-
-    /**
-     * Handles a click on the IME switch button. Depending on the number of enabled IME subtypes,
-     * this will either switch to the next IME/subtype, or show the input method picker dialog.
-     *
-     * @param displayId The ID of the display where the input method picker dialog should be shown.
-     * @param userData  The data of the user for which to switch IMEs or show the picker dialog.
-     */
-    @BinderThread
-    @GuardedBy("ImfLock.class")
-    private void onImeSwitchButtonClickLocked(int displayId, @NonNull UserData userData) {
-        final int userId = userData.mUserId;
-        if (hasMultipleSubtypesForSwitcher(true /* nonAuxOnly */, userId)) {
-            switchToNextInputMethodLocked(false /* onlyCurrentIme */, userData);
-        } else {
-            showInputMethodPickerFromSystem(
-                    InputMethodManager.SHOW_IM_PICKER_MODE_INCLUDE_AUXILIARY_SUBTYPES, displayId);
-        }
+        showInputMethodPickerFromSystem(
+                InputMethodManager.SHOW_IM_PICKER_MODE_INCLUDE_AUXILIARY_SUBTYPES, displayId);
     }
 
     /**
@@ -7172,7 +7145,9 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
                 if (!calledWithValidTokenLocked(mToken, mUserData)) {
                     return;
                 }
-                mImms.onImeSwitchButtonClickLocked(displayId, mUserData);
+                mImms.showInputMethodPickerFromSystem(
+                        InputMethodManager.SHOW_IM_PICKER_MODE_INCLUDE_AUXILIARY_SUBTYPES,
+                        displayId);
             }
         }
 

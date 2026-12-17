@@ -148,9 +148,14 @@ final class InputMethodMenuController {
         // with other IME windows based on type vs. grouping based on whichever token happens
         // to get selected by the system later on.
         attrs.token = dialogWindowContext.getWindowContextToken();
-        attrs.gravity = Gravity.getAbsoluteGravity(Gravity.BOTTOM | Gravity.END,
-                dialogWindowContext.getResources().getConfiguration().getLayoutDirection());
-        attrs.x = HORIZONTAL_OFFSET;
+        final var config = dialogWindowContext.getResources().getConfiguration();
+        if (config.smallestScreenWidthDp < 600) {
+            attrs.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        } else {
+            attrs.gravity = Gravity.getAbsoluteGravity(Gravity.BOTTOM | Gravity.END,
+                    config.getLayoutDirection());
+            attrs.x = HORIZONTAL_OFFSET;
+        }
         attrs.privateFlags |= WindowManager.LayoutParams.SYSTEM_FLAG_SHOW_FOR_ALL_USERS;
         attrs.type = WindowManager.LayoutParams.TYPE_INPUT_METHOD_DIALOG;
         // Used for debugging only, not user visible.
