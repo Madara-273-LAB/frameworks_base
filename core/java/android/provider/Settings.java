@@ -7807,7 +7807,8 @@ public final class Settings {
         public static final String WIRELESS_CHARGING_DYNAMIC_COLOR = "wireless_charging_dynamic_color";
 
         /**
-         * Wireless charging animation: 0 = circle (default), 1 = rounded square, 2 = water ripple.
+         * Wireless charging animation: 0 = circle (default), 1 = rounded square, 3 = water ripple.
+         * Value 2 is reserved for the existing Matrixx charging preference.
          * @hide
          */
         public static final String WIRELESS_CHARGING_RIPPLE_SHAPE = "wireless_charging_ripple_shape";
