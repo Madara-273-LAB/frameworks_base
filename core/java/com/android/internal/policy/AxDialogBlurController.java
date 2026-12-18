@@ -9,6 +9,8 @@ import android.app.ActivityManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -47,6 +49,7 @@ public final class AxDialogBlurController {
     private static final String BLUR_RADIUS = "system_blur_radius";
     private static final float MAX_BLUR_RADIUS_DP = 34f;
     private static final int SURFACE_ALPHA = 0x8A;
+    private static final int DARK_SURFACE_ALPHA = 0xCC;
     private static final String[] BLUR_EXCLUDED_PACKAGES = {
             "com.google.android.inputmethod.latin",
 	    "com.google.android.projection.gearhead",
@@ -406,9 +409,17 @@ public final class AxDialogBlurController {
                 }
                 mBlur.setBounds(surfaceBounds);
                 mBlur.setBlurRadius(mRadius);
-                final int tint = mCustomizationState.resolveTint(mContext, Color.TRANSPARENT);
-                mBlur.setColor((tint & 0x00ffffff)
-                        | (Math.round(Color.alpha(tint) * background.getAlpha() / 255f) << 24));
+                final Context context = mView.getContext();
+                final boolean darkDialog = mWindow != null
+                        && (context.getResources().getConfiguration().uiMode
+                                & Configuration.UI_MODE_NIGHT_MASK)
+                                == Configuration.UI_MODE_NIGHT_YES;
+                // Use the Settings wallpaper palette on dark dialogs in system apps.
+                final int defaultTint = darkDialog
+                        ? (context.getColor(android.R.color.system_background_dark) & 0x00ffffff)
+                                | (DARK_SURFACE_ALPHA << 24)
+                        : Color.TRANSPARENT;
+                mBlur.setColor(mCustomizationState.resolveTint(context, defaultTint));
                 final float windowAlpha =
                         mWindow != null ? mWindow.getAttributes().alpha : mToastParams.alpha;
                 mBlur.setAlpha(Float.isFinite(windowAlpha)
@@ -423,15 +434,8 @@ public final class AxDialogBlurController {
                     mBlur.setCornerRadius(cornerRadius);
                 }
                 mBlur.draw(canvas);
-                if (!mCustomizationState.tintEnabled) {
-                    final Rect bounds = background.getBounds();
-                    final int save = canvas.saveLayerAlpha(bounds.left, bounds.top,
-                            bounds.right, bounds.bottom, SURFACE_ALPHA);
-                    try {
-                        background.draw(canvas);
-                    } finally {
-                        canvas.restoreToCount(save);
-                    }
+                if (!mCustomizationState.tintEnabled && !darkDialog) {
+                    drawThemeSurface(canvas, background, surface);
                 }
             } else {
                 clearBlur();
@@ -455,6 +459,42 @@ public final class AxDialogBlurController {
             } else {
                 mRimPainter = null;
             }
+        }
+
+        private void drawThemeSurface(Canvas canvas, Drawable background, Drawable surface) {
+            // A theme can already supply a translucent dialog background. Applying a second
+            // alpha to it washes out the theme color over bright content.
+            if (hasTranslucentFill(surface)) {
+                background.draw(canvas);
+                return;
+            }
+            final Rect bounds = background.getBounds();
+            final int save = canvas.saveLayerAlpha(bounds.left, bounds.top,
+                    bounds.right, bounds.bottom, SURFACE_ALPHA);
+            try {
+                background.draw(canvas);
+            } finally {
+                canvas.restoreToCount(save);
+            }
+        }
+
+        private boolean hasTranslucentFill(Drawable surface) {
+            if (surface.getAlpha() < 255) return true;
+            if (surface instanceof GradientDrawable) {
+                final GradientDrawable gradient = (GradientDrawable) surface;
+                final ColorStateList fill = gradient.getColor();
+                if (fill != null) {
+                    return Color.alpha(fill.getColorForState(gradient.getState(),
+                            fill.getDefaultColor())) < 255;
+                }
+                final int[] colors = gradient.getColors();
+                if (colors != null) {
+                    for (int color : colors) {
+                        if (Color.alpha(color) < 255) return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private void clearBlur() {
