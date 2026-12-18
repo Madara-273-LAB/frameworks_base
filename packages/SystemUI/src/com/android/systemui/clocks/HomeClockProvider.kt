@@ -622,6 +622,8 @@ class HomeClockProvider : ContentProvider() {
         private var target: ClockTransform? = null
         private var attached = false
         private var closed = false
+        private var interactive = true
+        private var contentVisible = true
         private val preDraw = ViewTreeObserver.OnPreDrawListener {
             syncTransition()
             true
@@ -657,8 +659,18 @@ class HomeClockProvider : ContentProvider() {
         }
 
         fun setScreenInteractive(interactive: Boolean) {
+            this.interactive = interactive
             if (!interactive) resetTransition()
-            root.visibility = if (interactive) View.VISIBLE else View.INVISIBLE
+            updateVisibility()
+        }
+
+        fun setContentVisible(visible: Boolean) {
+            contentVisible = visible
+            updateVisibility()
+        }
+
+        private fun updateVisibility() {
+            root.visibility = if (interactive && contentVisible) View.VISIBLE else View.INVISIBLE
         }
 
         fun syncTransition() {
@@ -678,7 +690,7 @@ class HomeClockProvider : ContentProvider() {
             }
             val visible = movement.home === this || movement.pendingHome === this
             target?.apply(movement.bounds, if (visible) 1f else 0f)
-            if (attached && current.started && current.keyguardGone &&
+            if (attached && interactive && contentVisible && current.started && current.keyguardGone &&
                 current.timing?.unlocked != false &&
                 current.amount >= APPEARANCE_HANDOFF && movement.home == null &&
                 movement.pendingHome == null && movement.overlay?.ready == true &&
