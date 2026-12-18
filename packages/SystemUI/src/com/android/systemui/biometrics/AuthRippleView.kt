@@ -30,7 +30,7 @@ import android.util.Log
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
-import com.android.lunaris.waterripple.WaterRippleView
+import com.android.matrixx.waterripple.WaterRippleView
 import com.android.internal.graphics.ColorUtils
 import com.android.app.animation.Interpolators
 import com.android.settingslib.Utils

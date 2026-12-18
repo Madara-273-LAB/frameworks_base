@@ -27,7 +27,7 @@ import android.util.DisplayMetrics
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
-import com.android.lunaris.waterripple.WaterRippleView
+import com.android.matrixx.waterripple.WaterRippleView
 import com.android.keyguard.KeyguardUpdateMonitor
 import com.android.keyguard.KeyguardUpdateMonitorCallback
 import com.android.keyguard.logging.KeyguardLogger
@@ -147,8 +147,8 @@ constructor(
 
     @VisibleForTesting
     public override fun onViewAttached() {
-        udfpsIconsInstalled = com.android.internal.util.lunaris.Utils.isPackageInstalled(
-            sysuiContext, "com.lunaris.udfps.icons"
+        udfpsIconsInstalled = com.android.internal.util.matrixx.Utils.isPackageInstalled(
+            sysuiContext, "com.matrixx.udfps.icons"
         )
         authController.addCallback(authControllerCallback)
         updateRippleColor()

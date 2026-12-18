@@ -7300,7 +7300,7 @@ public final class Settings {
         public static final String ENABLE_RIPPLE_EFFECT = "enable_ripple_effect";
 
         /**
-         * Use the Lunaris AOSP water ripple for fingerprint unlock instead of the default ripple.
+         * Use the water ripple for fingerprint unlock instead of the default ripple.
          * Per-user opt-in: 0 (default) uses the platform animation; 1 uses water ripple.
          * ENABLE_RIPPLE_EFFECT remains the master switch for authentication ripples.
          * @hide

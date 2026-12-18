@@ -34,7 +34,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import com.android.app.animation.Interpolators;
-import com.android.lunaris.waterripple.WaterRippleView;
+import com.android.matrixx.waterripple.WaterRippleView;
 import com.android.settingslib.Utils;
 import com.android.systemui.res.R;
 import com.android.systemui.shared.recents.utilities.Utilities;
