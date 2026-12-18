@@ -528,6 +528,12 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
         }
 
         @Override
+        public Rect getLunarisBarTarget(String packageName, int userId, int displayId,
+                int rotation) {
+            return null;
+        }
+
+        @Override
         public void onSleepEvent(MotionEvent event) {
             verifyCallerAndClearCallingIdentity("onSleepEvent", () -> {
                 mHandler.post(() -> {
