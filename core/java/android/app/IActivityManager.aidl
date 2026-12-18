@@ -77,6 +77,10 @@ import android.os.WorkSource;
 import android.service.voice.IVoiceInteractionSession;
 import android.view.RemoteAnimationDefinition;
 import android.view.RemoteAnimationAdapter;
+import com.android.internal.app.HiddenNotificationInfo;
+import com.android.internal.app.IAppLockStateListener;
+import com.android.internal.app.IAppSessionListener;
+import com.android.internal.app.IHiddenNotificationListener;
 import com.android.internal.app.IVoiceInteractor;
 import com.android.internal.os.IResultReceiver;
 import com.android.internal.policy.IKeyguardDismissCallback;
@@ -1097,7 +1101,7 @@ interface IActivityManager {
     List<HiddenNotificationInfo> getSandboxHiddenNotifications();
     void onSandboxHiddenNotificationPosted(in HiddenNotificationInfo info);
     void onSandboxHiddenNotificationRemoved(String key);
-    
+
     String getSpoofPifConfig();
 
     String getSpoofGamePropsConfig();
@@ -1107,7 +1111,7 @@ interface IActivityManager {
     String getSpoofTrickyStoreKeyBox();
 
     String getSpoofTrickyStorePatch();
-    
+
     boolean isSandboxPackageSandboxed(String packageName, int userId);
     void addSandboxPackage(String packageName, int userId);
     void removeSandboxPackage(String packageName, int userId);

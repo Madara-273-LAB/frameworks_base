@@ -15,17 +15,16 @@
  */
 package com.android.systemui.applocker
 
+import android.app.ActivityManager
 import android.app.AxSandboxManager.AppLockState
-import android.content.Context
+import android.app.IActivityManager
 import android.os.IBinder
 import android.os.RemoteException
-import android.os.ServiceManager
 import android.os.SystemClock
 import android.os.UserHandle
 import android.util.Log
 import com.android.internal.app.IAppLockStateListener
 import com.android.internal.app.IAppSessionListener
-import com.android.internal.app.IAxSandboxManager
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
@@ -54,7 +53,7 @@ class AxAppLockerHelper @Inject constructor(
         private fun sessionKey(userId: Int, pkg: String): String = "$userId:$pkg"
     }
 
-    private val serviceRef = AtomicReference<IAxSandboxManager?>()
+    private val serviceRef = AtomicReference<IActivityManager?>()
     @Volatile private var listenersRegistered = false
     private val hasLockCache = ConcurrentHashMap<String, Boolean>()
     private val sessionAuthCache = ConcurrentHashMap<String, Boolean>()
@@ -134,13 +133,14 @@ class AxAppLockerHelper @Inject constructor(
     fun removeRefreshListener(l: Runnable) { refreshListeners.remove(l) }
     private fun refreshState() { refreshListeners.forEach { it.run() } }
 
-    private fun getService(): IAxSandboxManager? {
+    private fun getService(): IActivityManager? {
         var manager = serviceRef.get()
         if (manager == null) {
-            val binder = ServiceManager.getService(Context.AX_SANDBOX_SERVICE) ?: return null
+            val service = ActivityManager.getService() ?: return null
+            val binder = service.asBinder()
             try {
                 binder.linkToDeath(deathRecipient, 0)
-                manager = IAxSandboxManager.Stub.asInterface(binder)
+                manager = service
                 serviceRef.set(manager)
                 registerListeners(manager)
             } catch (e: RemoteException) {
@@ -150,11 +150,11 @@ class AxAppLockerHelper @Inject constructor(
         return manager
     }
 
-    private fun registerListeners(manager: IAxSandboxManager) {
+    private fun registerListeners(manager: IActivityManager) {
         if (listenersRegistered) return
         try {
-            manager.registerAppLockStateListener(lockStateListener)
-            manager.registerAppSessionListener(sessionListener)
+            manager.registerSandboxAppLockStateListener(lockStateListener)
+            manager.registerSandboxAppSessionListener(sessionListener)
             listenersRegistered = true
         } catch (e: RemoteException) {
             Log.w(TAG, "Failed to register listeners", e)
@@ -176,7 +176,7 @@ class AxAppLockerHelper @Inject constructor(
         if (packageName.isBlank()) return AppLockState.NONE
         val manager = getService() ?: return AppLockState.NONE
         return try {
-            AppLockState.fromOrdinal(manager.getAppLockStateForUser(packageName, userId))
+            AppLockState.fromOrdinal(manager.getSandboxAppLockState(packageName, userId))
         } catch (e: RemoteException) {
             Log.w(TAG, "getState RemoteException: ${e.message}")
             AppLockState.NONE
@@ -209,7 +209,7 @@ class AxAppLockerHelper @Inject constructor(
         pendingNotifOnly[key] = SystemClock.elapsedRealtime()
         shadeController.get().collapseShade()
         try {
-            manager.promptUnlock(packageName, userId)
+            manager.promptSandboxUnlock(packageName, userId)
         } catch (e: RemoteException) {
             pendingNotifOnly.remove(key)
             Log.e(TAG, "Failed to prompt unlock", e)
