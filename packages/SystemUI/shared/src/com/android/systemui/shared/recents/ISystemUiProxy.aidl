@@ -200,8 +200,8 @@ interface ISystemUiProxy {
      */
     oneway void onSleepEvent(in MotionEvent event) = 61;
 
-    /** Returns the dynamic bar launch target, when the SystemUI build exposes one. */
-    Rect getLunarisBarTarget(String packageName, int userId, int displayId, int rotation) = 62;
+    /** Returns the dynamic bar launch target, if currently visible. */
+    Rect getDynamicBarTarget(String packageName, int userId, int displayId, int rotation) = 62;
 
     // Next id = 63
 }

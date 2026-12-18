@@ -26,7 +26,7 @@ import android.util.Property;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
 
-import com.android.internal.util.lunaris.Luminous;
+import com.android.internal.util.matrixx.Luminous;
 
 /**
  * This subclass of {@link ValueAnimator} provides support for animating properties on target objects.

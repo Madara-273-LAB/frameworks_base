@@ -528,9 +528,11 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
         }
 
         @Override
-        public Rect getLunarisBarTarget(String packageName, int userId, int displayId,
+        public Rect getDynamicBarTarget(String packageName, int userId, int displayId,
                 int rotation) {
-            return null;
+            return verifyCallerAndClearCallingIdentity("getDynamicBarTarget", () ->
+                    com.android.systemui.axdynamicbar.ui.DynamicBarTransitionState.getTarget(
+                            packageName, userId, displayId, rotation));
         }
 
         @Override

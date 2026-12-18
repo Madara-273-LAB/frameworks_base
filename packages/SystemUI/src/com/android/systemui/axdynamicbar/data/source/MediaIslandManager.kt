@@ -13,6 +13,7 @@ import android.media.session.MediaSessionManager as SystemMediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.SystemClock
+import android.os.UserHandle
 import android.util.Log
 import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
@@ -277,6 +278,7 @@ constructor(
                             appIcon = appIcon,
                             packageName = pkg ?: "",
                             mediaColor = sessionMediaColor,
+                            userId = controller?.sessionToken?.uid?.let(UserHandle::getUserId) ?: -1,
                         )
                 } else {
                     _mediaEvent.update { event ->

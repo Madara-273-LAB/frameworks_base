@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,13 +57,16 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.dimensionResource
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.rememberExpandableController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import android.view.View
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.stringResource
 import com.android.systemui.axdynamicbar.model.IslandEvent
@@ -82,8 +87,10 @@ import com.android.systemui.axdynamicbar.shared.chipProgressFor
 import com.android.systemui.axdynamicbar.shared.textKeyFor
 import com.android.systemui.axdynamicbar.shared.toScaledBitmap
 import com.android.systemui.axdynamicbar.ui.AxDynamicBarChipViewModel
+import com.android.systemui.axdynamicbar.ui.DynamicBarTransitionState
 import com.android.systemui.res.R
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
@@ -120,6 +127,39 @@ fun AxDynamicBarChip(
     val chipTextMaxWidth = dimensionResource(R.dimen.ongoing_activity_chip_max_text_width)
     val screenWidthPx = with(LocalDensity.current) {
         LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
+
+    val view = LocalView.current
+    val targetOwner = remember { Any() }
+    var mediaBounds by remember(view, LocalConfiguration.current) { mutableStateOf<Rect?>(null) }
+    val media = (displayEvent as? IslandEvent.Media)
+        ?.takeIf { !isOnKeyguard && !ignoreKeyguard && it.packageName.isNotEmpty() && it.userId >= 0 }
+    DisposableEffect(view, targetOwner) {
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                view.requestLayout()
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {
+                mediaBounds = null
+                DynamicBarTransitionState.clear(targetOwner)
+            }
+        }
+        view.addOnAttachStateChangeListener(listener)
+        onDispose {
+            view.removeOnAttachStateChangeListener(listener)
+            DynamicBarTransitionState.clear(targetOwner)
+        }
+    }
+    SideEffect {
+        val bounds = mediaBounds
+        val display = view.display
+        if (media != null && bounds != null && display != null && view.isShown) {
+            DynamicBarTransitionState.update(targetOwner, media.packageName, media.userId,
+                display.displayId, display.rotation, bounds)
+        } else {
+            DynamicBarTransitionState.clear(targetOwner)
+        }
     }
 
     val touchSlop = LocalViewConfiguration.current.touchSlop
@@ -192,6 +232,14 @@ fun AxDynamicBarChip(
                 }
             }
             .onGloballyPositioned { coords ->
+                val screen = coords.positionOnScreen()
+                mediaBounds = if (screen.x.isFinite() && screen.y.isFinite() &&
+                    coords.size.width > 0 && coords.size.height > 0
+                ) {
+                    val left = screen.x.roundToInt()
+                    val top = screen.y.roundToInt()
+                    Rect(left, top, left + coords.size.width, top + coords.size.height)
+                } else null
                 val bounds = coords.boundsInWindow()
                 val centerX = (bounds.left + bounds.right) / 2f
                 if (screenWidthPx > 0f) {
