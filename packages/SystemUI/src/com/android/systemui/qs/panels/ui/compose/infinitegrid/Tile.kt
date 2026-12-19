@@ -1074,22 +1074,32 @@ private object TileDefaults {
         if (darkeningPercent <= 0 || background.alpha < 1f || foreground.alpha < 1f) {
             return background
         }
-        val darker = lerp(background, Color.Black, darkeningPercent / 100f)
-        return if (ColorUtils.calculateContrast(foreground.toArgb(), darker.toArgb()) >= 4.5) {
-            darker
-        } else {
-            background
+        val foregroundArgb = foreground.toArgb()
+        if (ColorUtils.calculateContrast(foregroundArgb, background.toArgb()) < 4.5) {
+            return background
         }
+        var low = 0f
+        var high = darkeningPercent / 100f
+        repeat(8) {
+            val fraction = (low + high) / 2f
+            val candidate = lerp(background, Color.Black, fraction)
+            if (ColorUtils.calculateContrast(foregroundArgb, candidate.toArgb()) >= 4.5) {
+                low = fraction
+            } else {
+                high = fraction
+            }
+        }
+        return lerp(background, Color.Black, low)
     }
 }
 
 @Composable
 private fun rememberQsTileActiveColorDarkening(): Int {
-    return rememberObservedSetting(Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING, 5) { ctx ->
+    return rememberObservedSetting(Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING, 12) { ctx ->
         Settings.System.getIntForUser(
             ctx.contentResolver,
             Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
-            5,
+            12,
             UserHandle.USER_CURRENT,
         ).coerceIn(0, 20)
     }

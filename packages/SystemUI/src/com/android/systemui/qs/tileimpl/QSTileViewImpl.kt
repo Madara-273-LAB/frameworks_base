@@ -130,15 +130,24 @@ constructor(
             val darkening = Settings.System.getIntForUser(
                 context.contentResolver,
                 Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
-                5,
+                12,
                 UserHandle.USER_CURRENT,
             ).coerceIn(0, 20)
-            val darkerColor = ColorUtils.blendARGB(activeColor, Color.BLACK, darkening / 100f)
-            return if (ColorUtils.calculateContrast(activeTextColor, darkerColor) >= 4.5) {
-                darkerColor
-            } else {
-                activeColor
+            if (darkening == 0 || ColorUtils.calculateContrast(activeTextColor, activeColor) < 4.5) {
+                return activeColor
             }
+            var low = 0f
+            var high = darkening / 100f
+            repeat(8) {
+                val fraction = (low + high) / 2f
+                val candidate = ColorUtils.blendARGB(activeColor, Color.BLACK, fraction)
+                if (ColorUtils.calculateContrast(activeTextColor, candidate) >= 4.5) {
+                    low = fraction
+                } else {
+                    high = fraction
+                }
+            }
+            return ColorUtils.blendARGB(activeColor, Color.BLACK, low)
         }
     private val colorInactive = Utils.getColorAttrDefaultColor(context, R.attr.shadeInactive)
     private val colorUnavailable = Utils.getColorAttrDefaultColor(context, R.attr.shadeDisabled)
