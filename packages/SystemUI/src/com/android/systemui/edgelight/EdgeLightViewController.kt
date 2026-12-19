@@ -38,6 +38,7 @@ import com.android.settingslib.Utils
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.doze.DozeLog
 import com.android.systemui.keyguard.WakefulnessLifecycle
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.settings.UserTracker
@@ -391,10 +392,10 @@ class EdgeLightViewController @Inject constructor(
         }
     }
 
-    override fun setPulsing(pulsing: Boolean) {
+    override fun onDozePulseChanged(pulsing: Boolean, reason: Int) {
         if (!pulsing) {
             if (ambientPulse) stopPulse()
-        } else if (statusBarStateController.isDozing) {
+        } else if (reason == DozeLog.PULSE_REASON_NOTIFICATION && statusBarStateController.isDozing) {
             startLockscreenPulse()
         }
     }

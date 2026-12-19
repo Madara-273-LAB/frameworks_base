@@ -45,6 +45,7 @@ class ScrimUtils private constructor(context: Context?) {
         fun onScreenTurnedOff() {}
         fun onUserChanged() {}
         fun setPulsing(pulsing: Boolean) {}
+        fun onDozePulseChanged(pulsing: Boolean, reason: Int) = setPulsing(pulsing)
         fun onNotificationPosted(sbn: StatusBarNotification) {}
         fun onNotificationRemoved(sbn: StatusBarNotification) {}
         fun onKeyguardLayoutChanged() {}
@@ -237,9 +238,9 @@ class ScrimUtils private constructor(context: Context?) {
         }
     }
 
-    fun setPulsing(pulsing: Boolean) {
+    fun setPulsing(pulsing: Boolean, reason: Int) {
         if (mPulsing.getAndSet(pulsing) != pulsing) {
-            listeners.notify { it.setPulsing(pulsing) }
+            listeners.notify { it.onDozePulseChanged(pulsing, reason) }
             if (!pulsing && mStateIsKeyguard) {
                 mainHandler.postDelayed({
                     mWallpaperDepthUtils?.updateDepthWallpaper()
