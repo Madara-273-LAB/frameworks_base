@@ -249,7 +249,7 @@ public final class AxDialogBlurController {
         final boolean enabled = mCrossWindowBlurEnabled
                 && Settings.Global.getInt(mResolver, Settings.Global.DISABLE_WINDOW_BLURS,
                         defaultDisabled) == 0
-                && Settings.System.getInt(mResolver, Settings.System.DIALOG_BLUR_ENABLED, 1) != 0;
+                && Settings.System.getInt(mResolver, Settings.System.DIALOG_BLUR_ENABLED, 0) != 0;
         mBlurEnabled = enabled;
         final float maxRadius = MAX_BLUR_RADIUS_DP
                 * mContext.getResources().getDisplayMetrics().density;
