@@ -134,7 +134,7 @@ constructor(
                 UserHandle.USER_CURRENT,
             ).coerceIn(0, 20)
             val darkerColor = ColorUtils.blendARGB(activeColor, Color.BLACK, darkening / 100f)
-            if (ColorUtils.calculateContrast(activeTextColor, darkerColor) >= 4.5) {
+            return if (ColorUtils.calculateContrast(activeTextColor, darkerColor) >= 4.5) {
                 darkerColor
             } else {
                 activeColor
