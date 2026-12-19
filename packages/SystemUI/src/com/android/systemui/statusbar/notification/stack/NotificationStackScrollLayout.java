@@ -503,7 +503,6 @@ public class NotificationStackScrollLayout
     private final MotoCompactNotificationAnimator mMotoCompactAnimator =
             new MotoCompactNotificationAnimator(this);
     private StatusBarIconView mMotoCompactIcon;
-    private Consumer<Boolean> mMotoCompactPreviewListener;
     /**
      * Limits the number of visible notifications. The remaining are collapsed in the notification
      * shelf. -1 when there is no limit.
@@ -6117,6 +6116,10 @@ public class NotificationStackScrollLayout
         return height;
     }
 
+    public boolean isMotoCompactPreviewVisible() {
+        return isMotoCompactDesignActive() && mMotoCompactPackage != null;
+    }
+
     public float getMotoCompactPreviewTopOffset() {
         if (!isMotoCompactPreviewVisible()) return 0f;
         final View root = getRootView();
@@ -6272,9 +6275,6 @@ public class NotificationStackScrollLayout
     }
 
     private void updateMotoCompactPreview() {
-        if (mMotoCompactPreviewListener != null) {
-            mMotoCompactPreviewListener.accept(isMotoCompactPreviewVisible());
-        }
         requestAnimationOnViewResize(null);
         updateContentHeight();
         requestChildrenUpdate();
