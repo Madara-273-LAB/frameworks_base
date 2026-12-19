@@ -31,7 +31,9 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.UserHandle
 import android.os.Trace
+import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.text.TextUtils
 import android.util.Log
@@ -56,6 +58,7 @@ import androidx.core.animation.doOnEnd
 import androidx.core.animation.doOnStart
 import androidx.core.graphics.drawable.updateBounds
 import com.android.app.tracing.traceSection
+import com.android.internal.graphics.ColorUtils
 import com.android.settingslib.Utils
 import com.android.systemui.Flags
 import com.android.systemui.FontSizeUtils
@@ -120,7 +123,23 @@ constructor(
             updateHeight()
         }
 
-    private val colorActive = Utils.getColorAttrDefaultColor(context, R.attr.shadeActive)
+    private val colorActive: Int
+        get() {
+            val activeColor = Utils.getColorAttrDefaultColor(context, R.attr.shadeActive)
+            val activeTextColor = Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive)
+            val darkening = Settings.System.getIntForUser(
+                context.contentResolver,
+                Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
+                5,
+                UserHandle.USER_CURRENT,
+            ).coerceIn(0, 20)
+            val darkerColor = ColorUtils.blendARGB(activeColor, Color.BLACK, darkening / 100f)
+            if (ColorUtils.calculateContrast(activeTextColor, darkerColor) >= 4.5) {
+                darkerColor
+            } else {
+                activeColor
+            }
+        }
     private val colorInactive = Utils.getColorAttrDefaultColor(context, R.attr.shadeInactive)
     private val colorUnavailable = Utils.getColorAttrDefaultColor(context, R.attr.shadeDisabled)
 

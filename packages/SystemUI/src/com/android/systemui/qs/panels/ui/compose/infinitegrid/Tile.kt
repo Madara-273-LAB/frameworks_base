@@ -33,6 +33,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.indication
@@ -74,9 +75,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
@@ -101,6 +103,7 @@ import com.android.compose.animation.rememberExpandableController
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.thenIf
 import com.android.compose.theme.LocalAndroidColorScheme
+import com.android.internal.graphics.ColorUtils
 import com.android.mechanics.compose.modifier.verticalFadeContentReveal
 import com.android.mechanics.compose.modifier.verticalTactileSurfaceReveal
 import com.android.systemui.Flags
@@ -819,17 +822,23 @@ private object TileDefaults {
     /** An active tile uses the active color as background */
     @Composable
     fun activeTileColors(): TileColors {
+        val darkening = rememberQsTileActiveColorDarkening()
+        val activeColor = darkenForContrast(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.onPrimary,
+            darkening,
+        )
         val gradientEnabled = rememberQsGradient()
         val gradient = qsTileBackgroundBrush(gradientEnabled)
 
         return TileColors(
-            background = MaterialTheme.colorScheme.primary,
-            iconBackground = MaterialTheme.colorScheme.primary,
+            background = activeColor,
+            iconBackground = activeColor,
             label = MaterialTheme.colorScheme.onPrimary,
             secondaryLabel = MaterialTheme.colorScheme.onPrimary,
             icon = MaterialTheme.colorScheme.onPrimary,
             iconBackgroundGradient = gradient,
-            outline = MaterialTheme.colorScheme.primary,
+            outline = activeColor,
         )
     }
 
@@ -837,27 +846,38 @@ private object TileDefaults {
     @Composable
     fun activeDualTargetTileColors(): TileColors {
         val isSingleToneStyle = rememberIsSingleToneStyle()
+        val darkening = rememberQsTileActiveColorDarkening()
         val gradientEnabled = rememberQsGradient()
         val gradient = qsTileBackgroundBrush(gradientEnabled)
 
         return if (isSingleToneStyle) {
+            val activeColor = darkenForContrast(
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.colorScheme.onPrimary,
+                darkening,
+            )
             TileColors(
-                background = MaterialTheme.colorScheme.primary,
+                background = activeColor,
                 iconBackground = Color.Transparent,
                 label = MaterialTheme.colorScheme.onPrimary,
                 secondaryLabel = MaterialTheme.colorScheme.onPrimary,
                 icon = MaterialTheme.colorScheme.onPrimary,
-                outline = MaterialTheme.colorScheme.primary,
+                outline = activeColor,
             )
         } else {
+            val activeColor = darkenForContrast(
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.colorScheme.onPrimary,
+                darkening,
+            )
             TileColors(
                 background = CustomColorScheme.current.qsTileColor,
-                iconBackground = MaterialTheme.colorScheme.primary,
+                iconBackground = activeColor,
                 label = MaterialTheme.colorScheme.onSurface,
                 secondaryLabel = MaterialTheme.colorScheme.onSurface,
                 icon = MaterialTheme.colorScheme.onPrimary,
                 iconBackgroundGradient = gradient,
-                outline = MaterialTheme.colorScheme.primary,
+                outline = activeColor,
             )
         }
     }
@@ -1019,14 +1039,23 @@ private object TileDefaults {
     fun qsTileBackgroundBrush(enabled: Boolean): Brush? {
         if (!enabled) return null
 
+        val darkening = rememberQsTileActiveColorDarkening()
         val mode = rememberGradientColorMode()
+        val onPrimary = MaterialTheme.colorScheme.onPrimary
         val colors = if (mode == 1) {
             val (start, end) = rememberGradientCustomColors()
-            listOf(start, end)
+            listOf(
+                darkenForContrast(start, onPrimary, darkening),
+                darkenForContrast(end, onPrimary, darkening),
+            )
         } else {
             listOf(
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.secondary
+                darkenForContrast(MaterialTheme.colorScheme.primary, onPrimary, darkening),
+                darkenForContrast(
+                    MaterialTheme.colorScheme.secondary,
+                    onPrimary,
+                    darkening,
+                ),
             )
         }
 
@@ -1035,6 +1064,34 @@ private object TileDefaults {
             start = Offset(0f, 0f),
             end = Offset.Infinite
         )
+    }
+
+    private fun darkenForContrast(
+        background: Color,
+        foreground: Color,
+        darkeningPercent: Int,
+    ): Color {
+        if (darkeningPercent <= 0 || background.alpha < 1f || foreground.alpha < 1f) {
+            return background
+        }
+        val darker = lerp(background, Color.Black, darkeningPercent / 100f)
+        return if (ColorUtils.calculateContrast(foreground.toArgb(), darker.toArgb()) >= 4.5) {
+            darker
+        } else {
+            background
+        }
+    }
+}
+
+@Composable
+private fun rememberQsTileActiveColorDarkening(): Int {
+    return rememberObservedSetting(Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING, 5) { ctx ->
+        Settings.System.getIntForUser(
+            ctx.contentResolver,
+            Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
+            5,
+            UserHandle.USER_CURRENT,
+        ).coerceIn(0, 20)
     }
 }
 

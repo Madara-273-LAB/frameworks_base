@@ -8014,6 +8014,13 @@ public final class Settings {
         public static final String QS_TILE_GRADIENT = "qs_tile_gradient";
 
         /**
+         * Percentage to darken active Quick Settings tile colors.
+         * @hide
+         */
+        public static final String QS_TILE_ACTIVE_COLOR_DARKENING =
+                "qs_tile_active_color_darkening";
+
+        /**
          * Gradient on QS brightness slider
          * @hide
          */
