@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.res.Resources.ID_NULL
+import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.PorterDuff
 import android.graphics.Rect
@@ -31,8 +32,10 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.UserHandle
+import android.os.Handler
+import android.os.Looper
 import android.os.Trace
+import android.os.UserHandle
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.text.TextUtils
@@ -59,6 +62,7 @@ import androidx.core.animation.doOnStart
 import androidx.core.graphics.drawable.updateBounds
 import com.android.app.tracing.traceSection
 import com.android.internal.graphics.ColorUtils
+import com.android.internal.util.ContrastColorUtil
 import com.android.settingslib.Utils
 import com.android.systemui.Flags
 import com.android.systemui.FontSizeUtils
@@ -92,6 +96,9 @@ constructor(
         private const val SECONDARY_LABEL_NAME = "secondaryLabel"
         private const val CHEVRON_NAME = "chevron"
         private const val OVERLAY_NAME = "overlay"
+        private val ACTIVE_TILE_DARKENING_URI =
+            Settings.System.getUriFor(Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING)
+        private val ACTIVE_TILE_DARKENING_HANDLER = Handler(Looper.getMainLooper())
         const val UNAVAILABLE_ALPHA = 0.3f
         @VisibleForTesting internal const val TILE_STATE_RES_PREFIX = "tile_states_"
         @VisibleForTesting internal const val LONG_PRESS_EFFECT_WIDTH_SCALE = 1.1f
@@ -123,32 +130,24 @@ constructor(
             updateHeight()
         }
 
-    private val colorActive: Int
-        get() {
-            val activeColor = Utils.getColorAttrDefaultColor(context, R.attr.shadeActive)
-            val activeTextColor = Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive)
-            val darkening = Settings.System.getIntForUser(
-                context.contentResolver,
-                Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
-                12,
-                UserHandle.USER_CURRENT,
-            ).coerceIn(0, 20)
-            if (darkening == 0 || ColorUtils.calculateContrast(activeTextColor, activeColor) < 4.5) {
-                return activeColor
+    private var activeTileDarkening = readActiveTileDarkening()
+    private val activeTileDarkeningObserver =
+        object : ContentObserver(ACTIVE_TILE_DARKENING_HANDLER) {
+            override fun onChange(selfChange: Boolean) {
+                if (isAttachedToWindow) updateActiveTileDarkening()
             }
-            var low = 0f
-            var high = darkening / 100f
-            repeat(8) {
-                val fraction = (low + high) / 2f
-                val candidate = ColorUtils.blendARGB(activeColor, Color.BLACK, fraction)
-                if (ColorUtils.calculateContrast(activeTextColor, candidate) >= 4.5) {
-                    low = fraction
-                } else {
-                    high = fraction
-                }
-            }
-            return ColorUtils.blendARGB(activeColor, Color.BLACK, low)
         }
+
+    private fun readActiveTileDarkening(): Int =
+        Settings.System.getIntForUser(
+            context.contentResolver,
+            Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
+            12,
+            UserHandle.USER_CURRENT,
+        ).coerceIn(0, 20)
+
+    private val baseColorActive = Utils.getColorAttrDefaultColor(context, R.attr.shadeActive)
+    private var colorActive = darkenedActiveColor()
     private val colorInactive = Utils.getColorAttrDefaultColor(context, R.attr.shadeInactive)
     private val colorUnavailable = Utils.getColorAttrDefaultColor(context, R.attr.shadeDisabled)
 
@@ -163,12 +162,14 @@ constructor(
             Utils.getColorAttrDefaultColor(context, R.attr.onShadeInactive),
         )
 
-    private val colorLabelActive = Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive)
+    private val baseLabelColorActive = Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive)
+    private var colorLabelActive = contrastingActiveColor(baseLabelColorActive)
     private val colorLabelInactive = Utils.getColorAttrDefaultColor(context, R.attr.onShadeInactive)
     private val colorLabelUnavailable = Utils.getColorAttrDefaultColor(context, R.attr.outline)
 
-    private val colorSecondaryLabelActive =
+    private val baseSecondaryLabelColorActive =
         Utils.getColorAttrDefaultColor(context, R.attr.onShadeActiveVariant)
+    private var colorSecondaryLabelActive = contrastingActiveColor(baseSecondaryLabelColorActive)
     private val colorSecondaryLabelInactive =
         Utils.getColorAttrDefaultColor(context, R.attr.onShadeInactiveVariant)
     private val colorSecondaryLabelUnavailable =
@@ -260,6 +261,7 @@ constructor(
         clipChildren = false
         clipToPadding = false
         isFocusable = true
+        icon.setActiveTint(colorLabelActive)
         background = createTileBackground()
         setColor(getBackgroundColorForState(QSTile.State.DEFAULT_STATE))
 
@@ -374,6 +376,60 @@ constructor(
             backgroundDrawable.findDrawableByLayerId(R.id.qs_tile_background_overlay)
         backgroundOverlayDrawable.mutate().setTintMode(PorterDuff.Mode.SRC)
         return qsTileBackground
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        context.contentResolver.registerContentObserver(
+            ACTIVE_TILE_DARKENING_URI,
+            false,
+            activeTileDarkeningObserver,
+            UserHandle.USER_ALL,
+        )
+        updateActiveTileDarkening()
+    }
+
+    override fun onDetachedFromWindow() {
+        context.contentResolver.unregisterContentObserver(activeTileDarkeningObserver)
+        super.onDetachedFromWindow()
+    }
+
+    private fun updateActiveTileDarkening() {
+        val darkening = readActiveTileDarkening()
+        if (activeTileDarkening == darkening) return
+        activeTileDarkening = darkening
+        colorActive = darkenedActiveColor()
+        colorLabelActive = contrastingActiveColor(baseLabelColorActive)
+        colorSecondaryLabelActive = contrastingActiveColor(baseSecondaryLabelColorActive)
+        icon.setActiveTint(colorLabelActive)
+        if (lastState != Tile.STATE_ACTIVE || lastDisabledByPolicy) return
+        lastIconTint = colorLabelActive
+
+        singleAnimator.cancel()
+        setAllColors(
+            colorActive,
+            getLabelColorForState(lastState),
+            getSecondaryLabelColorForState(lastState),
+            getChevronColorForState(lastState),
+            getOverlayColorForState(lastState),
+        )
+    }
+
+    private fun darkenedActiveColor(): Int =
+        ColorUtils.setAlphaComponent(
+            ColorUtils.blendARGB(baseColorActive, Color.BLACK, activeTileDarkening / 100f),
+            Color.alpha(baseColorActive),
+        )
+
+    private fun contrastingActiveColor(foreground: Int): Int {
+        if (activeTileDarkening == 0 || Color.alpha(colorActive) != 255) return foreground
+        val backgroundIsDarker =
+            ColorUtils.calculateLuminance(colorActive) < ColorUtils.calculateLuminance(foreground)
+        val adjusted =
+            ContrastColorUtil.ensureTextContrast(foreground, colorActive, backgroundIsDarker)
+        if (ColorUtils.calculateContrast(adjusted, colorActive) >= 4.5) return adjusted
+        return if (ColorUtils.calculateContrast(Color.BLACK, colorActive) >= 4.5) Color.BLACK
+        else Color.WHITE
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -1104,7 +1160,7 @@ constructor(
                 getSecondaryLabelColorForState(Tile.STATE_ACTIVE),
                 getChevronColorForState(Tile.STATE_ACTIVE),
                 getOverlayColorForState(Tile.STATE_ACTIVE),
-                Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive),
+                colorLabelActive,
             )
         prepareForLaunch()
     }

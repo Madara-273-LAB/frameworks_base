@@ -821,15 +821,14 @@ private object TileDefaults {
 
     /** An active tile uses the active color as background */
     @Composable
-    fun activeTileColors(): TileColors {
+    fun activeTileColors(useGradient: Boolean = true): TileColors {
         val darkening = rememberQsTileActiveColorDarkening()
         val activeColor = darkenForContrast(
             MaterialTheme.colorScheme.primary,
             MaterialTheme.colorScheme.onPrimary,
             darkening,
         )
-        val gradientEnabled = rememberQsGradient()
-        val gradient = qsTileBackgroundBrush(gradientEnabled)
+        val gradient = if (useGradient) qsTileBackgroundBrush(rememberQsGradient()) else null
 
         return TileColors(
             background = activeColor,
@@ -934,16 +933,8 @@ private object TileDefaults {
     }
 
     @Composable
-    @ReadOnlyComposable
     fun activeDualTargetMonochromeTileColors(): TileColors =
-        TileColors(
-            background = MaterialTheme.colorScheme.primary,
-            iconBackground = Color.Transparent,
-            label = MaterialTheme.colorScheme.onPrimary,
-            secondaryLabel = MaterialTheme.colorScheme.onPrimary,
-            icon = MaterialTheme.colorScheme.onPrimary,
-            outline = MaterialTheme.colorScheme.primary,
-        )
+        activeTileColors(useGradient = false).copy(iconBackground = Color.Transparent)
 
     @Composable
     fun inactiveDualTargetMonochromeTileColors(): TileColors =

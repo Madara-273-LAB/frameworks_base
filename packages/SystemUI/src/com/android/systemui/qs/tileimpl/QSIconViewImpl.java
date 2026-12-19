@@ -76,11 +76,11 @@ public class QSIconViewImpl extends QSIconView {
 
         final Resources res = context.getResources();
         mIconSizePx = res.getDimensionPixelSize(R.dimen.qs_icon_size);
+        mColorActive = Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive);
 
         if (qsNewTiles()) { // pre-load icon tint colors
             mColorUnavailable = Utils.getColorAttrDefaultColor(context, R.attr.outline);
             mColorInactive = Utils.getColorAttrDefaultColor(context, R.attr.onShadeInactiveVariant);
-            mColorActive = Utils.getColorAttrDefaultColor(context, R.attr.onShadeActive);
         }
 
         mIcon = createIcon();
@@ -206,10 +206,24 @@ public class QSIconViewImpl extends QSIconView {
     }
 
     protected int getColor(QSTile.State state) {
+        if (state.state == Tile.STATE_ACTIVE && !state.disabledByPolicy) {
+            return mColorActive;
+        }
         if (qsNewTiles()) {
             return getCachedIconColorForState(state);
         } else {
             return getIconColorForState(getContext(), state);
+        }
+    }
+
+    void setActiveTint(int color) {
+        if (mColorActive == color) {
+            return;
+        }
+        mColorActive = color;
+        if (mState == Tile.STATE_ACTIVE && !mDisabledByPolicy) {
+            mColorAnimator.cancel();
+            setTint((ImageView) mIcon, color);
         }
     }
 
