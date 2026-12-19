@@ -8093,6 +8093,11 @@ public final class Settings {
          */
         public static final String STATUS_BAR_BRIGHTNESS_CONTROL_LOCKSCREEN = "status_bar_brightness_control_lockscreen";
 
+        /**
+         * @hide
+         */
+        public static final String NOTIFICATION_ICONS_CENTER_ALIGNED = "notification_icons_center_aligned";
+
 	/**
          * @hide
          */

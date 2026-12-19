@@ -315,7 +315,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mMediaArtVisible) {
             // Keep the same translucent tint over media art without sampling the wallpaper.
             mMediaArtBackground.setBounds(bounds);
-            mMediaArtBackground.setCornerRadii(cornerRadii);
+            mMediaArtBackground.setCornerRadii(mCornerRadii);
             mMediaArtBackground.setColor(mAxBlurOverlayColor);
             mMediaArtBackground.setAlpha(mBackground.getAlpha());
             mMediaArtBackground.draw(canvas);

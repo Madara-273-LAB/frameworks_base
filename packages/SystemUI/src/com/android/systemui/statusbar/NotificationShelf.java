@@ -28,6 +28,8 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.AttributeSet;
 import android.util.IndentingPrintWriter;
 import android.util.MathUtils;
@@ -357,7 +359,7 @@ public class NotificationShelf extends ActivatableNotificationView {
     public void getBoundsOnScreen(Rect outRect, boolean clipToParent) {
         super.getBoundsOnScreen(outRect, clipToParent);
         final int actualWidth = getActualWidth();
-        if (NotificationMinimalism.isEnabled() && mAlignToCenter) {
+        if (NotificationMinimalism.isEnabled() && isCenterAlignmentEnabled()) {
             final int fullWidth = outRect.width();
             final int left = outRect.left + (fullWidth - actualWidth) / 2;
             outRect.left = left;
@@ -416,7 +418,7 @@ public class NotificationShelf extends ActivatableNotificationView {
         final float left, right;
 
         if (NotificationMinimalism.isEnabled()) {
-            if (mAlignToCenter) {
+            if (isCenterAlignmentEnabled()) {
                 final float screenWidth = getWidth();
                 final float actualWidth = getActualWidth();
                 left = (screenWidth - actualWidth) / 2f;
@@ -437,6 +439,14 @@ public class NotificationShelf extends ActivatableNotificationView {
 
         return isXInView(localX, slop, left, right)
                 && isYInView(localY, slop, top, bottom);
+    }
+
+    private boolean isCenterAlignmentEnabled() {
+        return Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
+                0,
+                UserHandle.USER_CURRENT) == 1;
     }
 
     /**
