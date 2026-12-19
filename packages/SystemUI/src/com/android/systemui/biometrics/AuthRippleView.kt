@@ -308,8 +308,8 @@ class AuthRippleView(context: Context, attrs: AttributeSet?) : FrameLayout(conte
             topMargin = rippleTop
         })
         effect.play(
-            (x - rippleLeft).toFloat(),
-            (y - rippleTop).toFloat(),
+            x.toFloat(),
+            y.toFloat(),
             PRESS_WATER_DURATION,
             WaterRippleView.EFFECT_WATER,
             highFrameRate,
