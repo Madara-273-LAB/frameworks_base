@@ -83,6 +83,7 @@ public class DozeParameters implements
 
     private final AmbientDisplayConfiguration mAmbientDisplayConfiguration;
     private final PowerManager mPowerManager;
+    private final ContentResolver mContentResolver;
 
     private final AlwaysOnDisplayPolicy mAlwaysOnPolicy;
     private final Resources mResources;
@@ -118,6 +119,7 @@ public class DozeParameters implements
                 @Override
                 public void onUserSwitchComplete(int newUserId) {
                     updateQuickPickupEnabled();
+                    updateControlScreenOff();
                 }
             };
 
@@ -149,12 +151,14 @@ public class DozeParameters implements
         mBatteryController = batteryController;
         dumpManager.registerDumpable("DozeParameters", this);
 
-        mControlScreenOffAnimation = !getDisplayNeedsBlanking();
+        mContentResolver = context.getContentResolver();
+        mUserTracker = userTracker;
+        mControlScreenOffAnimation = !getDisplayNeedsBlanking()
+                && !hasCustomScreenOffAnimation();
         mPowerManager = powerManager;
         mPowerManager.setDozeAfterScreenOff(!mControlScreenOffAnimation);
         mScreenOffAnimationController = screenOffAnimationController;
         mUnlockedScreenOffAnimationController = unlockedScreenOffAnimationController;
-        mUserTracker = userTracker;
         mDozeInteractor = dozeInteractor;
         mTransitionInteractor = transitionInteractor;
         mSecureSettings = secureSettings;
@@ -179,6 +183,15 @@ public class DozeParameters implements
         SettingsObserver quickPickupSettingsObserver =
                 new SettingsObserver(context, handler, mSecureSettings);
         quickPickupSettingsObserver.observe();
+
+        mContentResolver.registerContentObserver(
+                Settings.System.getUriFor(Settings.System.SCREEN_OFF_ANIMATION), false,
+                new ContentObserver(new Handler(context.getMainLooper())) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        updateControlScreenOff();
+                    }
+                }, UserHandle.USER_ALL);
 
         batteryController.addCallback(new BatteryStateChangeCallback() {
                 @Override
@@ -357,7 +370,8 @@ public class DozeParameters implements
     public void updateControlScreenOff() {
         if (!getDisplayNeedsBlanking()) {
             final boolean controlScreenOff =
-                    shouldUseScreenOffAnimationAod()
+                    !hasCustomScreenOffAnimation()
+                            && shouldUseScreenOffAnimationAod()
                             && (mKeyguardVisible || shouldControlUnlockedScreenOff());
             setControlScreenOffAnimation(controlScreenOff);
         }
@@ -368,7 +382,16 @@ public class DozeParameters implements
      * possible if AOD isn't even enabled or if the display needs blanking.
      */
     public boolean canControlUnlockedScreenOff() {
-        return shouldUseScreenOffAnimationAod() && !getDisplayNeedsBlanking();
+        return !hasCustomScreenOffAnimation()
+                && shouldUseScreenOffAnimationAod() && !getDisplayNeedsBlanking();
+    }
+
+    private boolean hasCustomScreenOffAnimation() {
+        final int style = Settings.System.getIntForUser(mContentResolver,
+                Settings.System.SCREEN_OFF_ANIMATION, 0, mUserTracker.getUserId());
+        // DisplayPowerController implements styles 1..15 during the OFF transition.
+        // Let PowerManager complete that transition before starting doze.
+        return style >= 1 && style <= 15;
     }
 
     /**
@@ -409,7 +432,7 @@ public class DozeParameters implements
      * delayed for a few seconds. This might be useful to play animations without reducing FPS.
      */
     public boolean shouldDelayDisplayDozeTransition() {
-        if (!shouldUseScreenOffAnimationAod()) {
+        if (hasCustomScreenOffAnimation() || !shouldUseScreenOffAnimationAod()) {
             return false;
         }
         if (mTransitionInteractor.getTransitionState().getValue().getTo() == KeyguardState.AOD) {
