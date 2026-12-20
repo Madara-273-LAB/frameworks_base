@@ -80,6 +80,7 @@ import com.android.systemui.power.data.repository.FakePowerRepository;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
 import com.android.systemui.power.shared.model.WakeSleepReason;
 import com.android.systemui.power.shared.model.WakefulnessState;
+import com.android.systemui.settings.brightness.domain.interactor.BrightnessMirrorShowingInteractor;
 import com.android.systemui.shade.domain.interactor.ShadeInteractor;
 import com.android.systemui.statusbar.VibratorHelper;
 import com.android.systemui.statusbar.phone.ScreenOffAnimationController;
@@ -296,6 +297,7 @@ public class UdfpsControllerTest extends SysuiTestCase {
                 mLatencyTracker,
                 mActivityTransitionAnimator,
                 mBiometricExecutor,
+                new FakeExecutor(new FakeSystemClock()),
                 mPrimaryBouncerInteractor,
                 mShadeInteractor,
                 mSinglePointerTouchProcessor,
@@ -310,10 +312,12 @@ public class UdfpsControllerTest extends SysuiTestCase {
                 mPromptUdfpsTouchOverlayViewModel,
                 mUdfpsOverlayInteractor,
                 mPowerInteractor,
+                mock(BrightnessMirrorShowingInteractor.class),
                 mock(CoroutineScope.class),
                 UserActivityNotifierKosmosKt.getUserActivityNotifier(mKosmos),
                 mWakefulnessLifecycle,
-                mock(MSDLPlayer.class)
+                mock(MSDLPlayer.class),
+                mock(AuthController.class)
         );
         verify(mFingerprintManager).setUdfpsOverlayController(mOverlayCaptor.capture());
         mOverlayController = mOverlayCaptor.getValue();

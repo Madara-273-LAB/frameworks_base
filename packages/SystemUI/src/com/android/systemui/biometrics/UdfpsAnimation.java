@@ -50,6 +50,8 @@ import com.android.systemui.biometrics.AuthController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 
+import java.util.concurrent.Executor;
+
 public class UdfpsAnimation extends ImageView {
 
     private static final boolean DEBUG = false;
@@ -74,8 +76,11 @@ public class UdfpsAnimation extends ImageView {
     private final KeyguardStateController mKeyguardStateController;
     private final AuthController mAuthController;
     private final FingerprintSensorPropertiesInternal mProps;
+    private final Executor mAnimationExecutor;
 
     private boolean mAnimationAdded = false;
+    private int mRequestedStyle = -1;
+    private volatile int mLoadGeneration;
 
     // Default values from dimens
     private final int mDefaultAnimationSize;
@@ -104,11 +109,13 @@ public class UdfpsAnimation extends ImageView {
     };
 
     public UdfpsAnimation(Context context, WindowManager windowManager,
-           FingerprintSensorPropertiesInternal props, AuthController authController) {
+            FingerprintSensorPropertiesInternal props, AuthController authController,
+            Executor animationExecutor) {
         super(context);
         mContext = context;
         mAuthController = authController;
         mProps = props;
+        mAnimationExecutor = animationExecutor;
 
         mWindowManager = windowManager;
 
@@ -136,6 +143,7 @@ public class UdfpsAnimation extends ImageView {
         updatePosition();
 
         setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        updateAnimationStyle();
     }
 
     private void updateAnimationDimensions() {
@@ -184,25 +192,36 @@ public class UdfpsAnimation extends ImageView {
     }
 
     private void updateAnimationStyle() {
-        int value = Settings.System.getIntForUser(mContext.getContentResolver(),
-                Settings.System.UDFPS_ANIM_STYLE, 0, UserHandle.USER_CURRENT);
-        mContext.getMainExecutor().execute(() -> {
-            updateAnimationStyle(value);
-        });
-    }
-
-    private void updateAnimationStyle(int styleIdx) {
+        final int style = Math.max(0, Settings.System.getIntForUser(mContext.getContentResolver(),
+                Settings.System.UDFPS_ANIM_STYLE, 0, UserHandle.USER_CURRENT));
+        if (style == mRequestedStyle) {
+            return;
+        }
+        mRequestedStyle = style;
+        final int generation = ++mLoadGeneration;
+        hide();
         setBackground(null);
-        if (recognizingAnim != null) {
-            recognizingAnim.stop();
-            clearAnimation();
-            recognizingAnim = null;
+        recognizingAnim = null;
+        if (style == 0) {
+            return;
         }
-        Drawable bgDrawable = getBgDrawable(styleIdx);
-        if (styleIdx != 0 && bgDrawable != null) {
-            setBackground(bgDrawable);
-            recognizingAnim = bgDrawable instanceof AnimationDrawable ? (AnimationDrawable) bgDrawable : null;
-        }
+
+        // Inflating the frame list decodes every bitmap. Keep only the selected animation
+        // and reuse it when the keyguard overlay comes back.
+        mAnimationExecutor.execute(() -> {
+            if (generation != mLoadGeneration) {
+                return;
+            }
+            final Drawable drawable = getBgDrawable(style);
+            mContext.getMainExecutor().execute(() -> {
+                if (generation != mLoadGeneration) {
+                    return;
+                }
+                setBackground(drawable);
+                recognizingAnim = drawable instanceof AnimationDrawable animation
+                        ? animation : null;
+            });
+        });
     }
 
     private Drawable getBgDrawable(int styleIdx) {
@@ -316,12 +335,21 @@ public class UdfpsAnimation extends ImageView {
     }
 
     public void removeAnimation() {
+        mIsKeyguard = false;
         hide();
         if (mAnimationAdded) {
             mContext.unregisterReceiver(mIntentReceiver);
             mKeyguardStateController.removeCallback(keyguardStateCallback);
             mAnimationAdded = false;
         }
+    }
+
+    public void destroy() {
+        // Drop in-flight loads when the controller replaces this view after a configuration change.
+        ++mLoadGeneration;
+        removeAnimation();
+        setBackground(null);
+        recognizingAnim = null;
     }
 
     public void setIsKeyguard(boolean isKeyguard) {

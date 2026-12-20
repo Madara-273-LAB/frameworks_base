@@ -418,9 +418,8 @@ constructor(
             }
 
             override fun onFingerUp() {
-                if (udfpsController?.isAnimationEnabled() == false) {
-                    mView.retractDwellRipple()
-                }
+                // A custom animation may finish loading while the fallback ripple is playing.
+                mView.retractDwellRipple()
             }
         }
 

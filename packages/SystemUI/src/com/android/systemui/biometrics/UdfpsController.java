@@ -96,6 +96,7 @@ import com.android.systemui.bouncer.domain.interactor.AlternateBouncerInteractor
 import com.android.systemui.bouncer.domain.interactor.PrimaryBouncerInteractor;
 import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Application;
+import com.android.systemui.dagger.qualifiers.LongRunning;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryFaceAuthInteractor;
 import com.android.systemui.doze.DozeReceiver;
@@ -168,6 +169,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
     private final WindowManager mWindowManager;
     private final DelayableExecutor mFgExecutor;
     @NonNull private final Executor mBiometricExecutor;
+    @NonNull private final Executor mAnimationExecutor;
     @NonNull private final StatusBarStateController mStatusBarStateController;
     @NonNull private final KeyguardStateController mKeyguardStateController;
     @NonNull private final StatusBarKeyguardViewManager mKeyguardViewManager;
@@ -787,6 +789,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
             @NonNull LatencyTracker latencyTracker,
             @NonNull ActivityTransitionAnimator activityTransitionAnimator,
             @NonNull @BiometricsBackground Executor biometricsExecutor,
+            @NonNull @LongRunning Executor animationExecutor,
             @NonNull PrimaryBouncerInteractor primaryBouncerInteractor,
             @NonNull ShadeInteractor shadeInteractor,
             @NonNull SinglePointerTouchProcessor singlePointerTouchProcessor,
@@ -838,6 +841,7 @@ public class UdfpsController implements DozeReceiver, Dumpable {
         mSensorProps = findFirstUdfps();
 
         mBiometricExecutor = biometricsExecutor;
+        mAnimationExecutor = animationExecutor;
         mPrimaryBouncerInteractor = primaryBouncerInteractor;
         mShadeInteractor = shadeInteractor;
         mAlternateBouncerInteractor = alternateBouncerInteractor;
@@ -903,13 +907,10 @@ public class UdfpsController implements DozeReceiver, Dumpable {
 
     private void updateUdfpsAnimation() {
         if (mUdfpsAnimation != null) {
-            mUdfpsAnimation.removeAnimation();
-            mUdfpsAnimation = null;
+            mUdfpsAnimation.destroy();
         }
-        mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps, mAuthController);
-        if (mUdfpsAnimation != null) {
-            mUdfpsAnimation.updatePosition();
-        }
+        mUdfpsAnimation = new UdfpsAnimation(
+                mContext, mWindowManager, mSensorProps, mAuthController, mAnimationExecutor);
     }
 
     private void isSmartPixelsEnabled() {
