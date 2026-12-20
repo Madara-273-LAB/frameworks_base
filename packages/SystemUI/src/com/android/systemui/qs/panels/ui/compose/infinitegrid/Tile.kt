@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -266,6 +267,7 @@ fun ContentScope.Tile(
             }
 
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
+        val tileBorderColor by animateTileBorderColorAsState(colors.background, colors.label)
         val isDualTarget = uiState.handlesSecondaryClick
         val interactionSource =
             interactionSourceFromParent ?: remember { MutableInteractionSource() }
@@ -391,6 +393,7 @@ fun ContentScope.Tile(
                             .thenIf(!classicStyle) {
                                 Modifier
                                     .clip(CircleShape)
+                                    .qsTileBorder(tileBorderColor, CircleShape)
                                     .drawBehind {
                                         val brush = colors.iconBackgroundGradient
                                         if (brush != null) {
@@ -427,6 +430,7 @@ fun ContentScope.Tile(
                                 iconShapeKey = iconShapeKey,
                                 colors = colors,
                                 labelHide = labelHide,
+                                borderColor = tileBorderColor,
                                 modifier = Modifier.bounceScale {
                                     contentBounceable.iconBounceScale
                                 },
@@ -443,11 +447,7 @@ fun ContentScope.Tile(
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     classicStyle = classicStyle,
-                    modifier = contentRevealModifier.border(
-                        width = 0.5.dp,
-                        color = Color(0xFF2A2F35),
-                        shape = tileShape
-                    ),
+                    modifier = contentRevealModifier.qsTileBorder(tileBorderColor, tileShape),
                     colors = colors,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
@@ -679,6 +679,27 @@ data class TileColors(
     val iconBackgroundGradient: Brush? = null,
     val outline: Color,
 )
+
+internal fun Modifier.qsTileBorder(color: Color, shape: Shape): Modifier =
+    border(width = 0.75.dp, color = color, shape = shape)
+
+@Composable
+internal fun animateTileBorderColorAsState(surface: Color, contentColor: Color): State<Color> {
+    val scheme = MaterialTheme.colorScheme
+    val referenceSurface = surface.compositeOver(scheme.surfaceContainerHigh)
+    val accent =
+        if (ColorUtils.calculateContrast(scheme.primary.toArgb(), referenceSurface.toArgb()) < 1.5) {
+            contentColor
+        } else {
+            scheme.primary
+        }
+
+    // Blend the outline over the rendered tile surface, including gradients and blur.
+    return animateColorAsState(
+        accent.copy(alpha = contentColor.alpha * 0.32f),
+        label = "QSTileBorderColor",
+    )
+}
 
 @Composable
 fun rememberAxTileStyle(): Boolean {

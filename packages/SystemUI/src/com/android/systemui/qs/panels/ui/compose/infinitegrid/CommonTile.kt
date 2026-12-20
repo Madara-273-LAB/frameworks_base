@@ -30,7 +30,6 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +75,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.DefaultAlpha
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -136,6 +136,7 @@ fun ClassicTileContent(
     iconShapeKey: String,
     colors: TileColors,
     labelHide: Boolean,
+    borderColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val isNoBackground = iconShapeKey in QSTileIconShapes.NO_BACKGROUND_KEYS
@@ -174,6 +175,7 @@ fun ClassicTileContent(
                 .thenIf(!isNoBackground) {
                     Modifier
                         .clip(iconShape)
+                        .qsTileBorder(borderColor, iconShape)
                         .drawBehind {
                             val brush = colors.iconBackgroundGradient
                             if (brush != null) {
@@ -253,17 +255,19 @@ fun LargeTileContent(
         val longPressLabel = longPressLabelSettings().takeIf { onLongClick != null }
         val animatedBackgroundColor by
             animateColorAsState(colors.iconBackground, label = "QSTileDualTargetBackgroundColor")
+        val borderColor = if (isDualTarget) {
+            val toggleSurface = colors.iconBackground.compositeOver(colors.background)
+            animateTileBorderColorAsState(toggleSurface, colors.icon).value
+        } else {
+            Color.Transparent
+        }
         val focusBorderColor = MaterialTheme.colorScheme.secondary
         Box(
             modifier =
                 Modifier.size(CommonTileDefaults.ToggleTargetSize).thenIf(isDualTarget) {
                     Modifier.borderOnFocus(color = focusBorderColor, iconShape.topEnd)
                         .clip(iconShape)
-                        .border(
-                            width = 0.5.dp,
-                            color = Color(0xFF2A2F35),
-                            shape = iconShape
-                        )
+                        .qsTileBorder(borderColor, iconShape)
                         .drawBehind {
                             val brush = colors.iconBackgroundGradient
                             if (brush != null) {
