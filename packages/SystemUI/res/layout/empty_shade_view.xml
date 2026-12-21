@@ -49,6 +49,6 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:text="@string/caught_up_shade_text"
-            android:textAppearance="@style/TextAppearance.NotificationShadeText" />
+            android:textAppearance="@style/TextAppearance.NotificationShadeText.EmptyShade" />
     </LinearLayout>
 </com.android.systemui.statusbar.notification.emptyshade.ui.view.EmptyShadeIconView>

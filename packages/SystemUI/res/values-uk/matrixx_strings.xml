@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="empty_shade_all_clear">Усе спокійно</string>
+    <string name="empty_shade_breathe">Переведіть подих</string>
+    <string name="empty_shade_break">Час на коротку перерву</string>
+    <string name="empty_shade_enjoy_day">Гарного дня</string>
+    <string name="empty_shade_quiet_moment">Хвилинка тиші</string>
+    <string name="empty_shade_nothing_waiting">Нічого не потребує уваги</string>
+    <string name="empty_shade_nice_and_clear">Тут поки тихо</string>
+</resources>
