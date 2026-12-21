@@ -249,6 +249,21 @@ public class DozeParametersTest extends SysuiTestCase {
     }
 
     @Test
+    public void customScreenOffAnimation_doesNotBlankDisplayBeforeAod() {
+        assertTrue(Settings.System.putIntForUser(mContext.getContentResolver(),
+                Settings.System.SCREEN_OFF_ANIMATION, 1, mUserTracker.getUserId()));
+        mDozeParameters.mKeyguardVisibilityCallback.onKeyguardVisibilityChanged(true);
+
+        setAodEnabledForTest(true);
+        assertTrue(mDozeParameters.shouldControlScreenOff());
+        assertFalse(mPowerManagerDozeAfterScreenOff);
+
+        setAodEnabledForTest(false);
+        assertFalse(mDozeParameters.shouldControlScreenOff());
+        assertTrue(mPowerManagerDozeAfterScreenOff);
+    }
+
+    @Test
     public void propagatesAnimateScreenOff_noAlwaysOn() {
         setAodEnabledForTest(false);
         setDisplayNeedsBlankingForTest(false);
@@ -373,6 +388,7 @@ public class DozeParametersTest extends SysuiTestCase {
 
     private void setAodEnabledForTest(boolean enabled) {
         when(mAmbientDisplayConfiguration.alwaysOnEnabled(anyInt())).thenReturn(enabled);
+        when(mAmbientDisplayConfiguration.screenOffAodEnabled(anyInt())).thenReturn(enabled);
         mDozeParameters.onTuningChanged(Settings.Secure.DOZE_ALWAYS_ON, "");
     }
 

@@ -16,7 +16,6 @@
 
 package com.android.systemui.statusbar.phone;
 
-import android.content.ContentResolver;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -83,7 +82,6 @@ public class DozeParameters implements
 
     private final AmbientDisplayConfiguration mAmbientDisplayConfiguration;
     private final PowerManager mPowerManager;
-    private final ContentResolver mContentResolver;
 
     private final AlwaysOnDisplayPolicy mAlwaysOnPolicy;
     private final Resources mResources;
@@ -151,10 +149,8 @@ public class DozeParameters implements
         mBatteryController = batteryController;
         dumpManager.registerDumpable("DozeParameters", this);
 
-        mContentResolver = context.getContentResolver();
         mUserTracker = userTracker;
-        mControlScreenOffAnimation = !getDisplayNeedsBlanking()
-                && !hasCustomScreenOffAnimation();
+        mControlScreenOffAnimation = !getDisplayNeedsBlanking();
         mPowerManager = powerManager;
         mPowerManager.setDozeAfterScreenOff(!mControlScreenOffAnimation);
         mScreenOffAnimationController = screenOffAnimationController;
@@ -184,18 +180,10 @@ public class DozeParameters implements
                 new SettingsObserver(context, handler, mSecureSettings);
         quickPickupSettingsObserver.observe();
 
-        mContentResolver.registerContentObserver(
-                Settings.System.getUriFor(Settings.System.SCREEN_OFF_ANIMATION), false,
-                new ContentObserver(new Handler(context.getMainLooper())) {
-                    @Override
-                    public void onChange(boolean selfChange) {
-                        updateControlScreenOff();
-                    }
-                }, UserHandle.USER_ALL);
-
         batteryController.addCallback(new BatteryStateChangeCallback() {
                 @Override
                 public void onPowerSaveChanged(boolean isPowerSave) {
+                    updateControlScreenOff();
                     dispatchAlwaysOnEvent();
                 }
             });
@@ -368,13 +356,11 @@ public class DozeParameters implements
     }
 
     public void updateControlScreenOff() {
-        if (!getDisplayNeedsBlanking()) {
-            final boolean controlScreenOff =
-                    !hasCustomScreenOffAnimation()
-                            && shouldUseScreenOffAnimationAod()
-                            && (mKeyguardVisible || shouldControlUnlockedScreenOff());
-            setControlScreenOffAnimation(controlScreenOff);
-        }
+        // Keep the display on while SystemUI animates into AOD. The selected
+        // screen-off effect runs in DisplayPowerController for transitions to OFF.
+        setControlScreenOffAnimation(!getDisplayNeedsBlanking()
+                && shouldUseScreenOffAnimationAod()
+                && (mKeyguardVisible || shouldControlUnlockedScreenOff()));
     }
 
     /**
@@ -382,16 +368,7 @@ public class DozeParameters implements
      * possible if AOD isn't even enabled or if the display needs blanking.
      */
     public boolean canControlUnlockedScreenOff() {
-        return !hasCustomScreenOffAnimation()
-                && shouldUseScreenOffAnimationAod() && !getDisplayNeedsBlanking();
-    }
-
-    private boolean hasCustomScreenOffAnimation() {
-        final int style = Settings.System.getIntForUser(mContentResolver,
-                Settings.System.SCREEN_OFF_ANIMATION, 0, mUserTracker.getUserId());
-        // DisplayPowerController implements styles 1..15 during the OFF transition.
-        // Let PowerManager complete that transition before starting doze.
-        return style >= 1 && style <= 15;
+        return shouldUseScreenOffAnimationAod() && !getDisplayNeedsBlanking();
     }
 
     /**
@@ -432,7 +409,7 @@ public class DozeParameters implements
      * delayed for a few seconds. This might be useful to play animations without reducing FPS.
      */
     public boolean shouldDelayDisplayDozeTransition() {
-        if (hasCustomScreenOffAnimation() || !shouldUseScreenOffAnimationAod()) {
+        if (!shouldUseScreenOffAnimationAod()) {
             return false;
         }
         if (mTransitionInteractor.getTransitionState().getValue().getTo() == KeyguardState.AOD) {

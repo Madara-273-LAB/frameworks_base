@@ -132,7 +132,13 @@ constructor(
     private var prevShadeDirection = 0
     private var prevShadeVelocity = 0f
     private var prevDozeAmount: Float = 0f
-    @VisibleForTesting var wallpaperSupportsAmbientMode: Boolean = false
+    @VisibleForTesting
+    var wallpaperSupportsAmbientMode: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            updateWakeBlurRadius()
+        }
 
     // tracks whether app launch transition is in progress. This involves two independent factors
     // that control blur, shade expansion and app launch animation from outside sysui.
@@ -459,8 +465,8 @@ constructor(
                                 }
                             }
                         )
-                        start()
                     }
+                keyguardAnimator?.start()
             }
 
             override fun onKeyguardShowingChanged() {
@@ -504,20 +510,19 @@ constructor(
 
             override fun onDozeAmountChanged(linear: Float, eased: Float) {
                 prevDozeAmount = eased
-                updateWakeBlurRadius(prevDozeAmount)
+                updateWakeBlurRadius()
             }
         }
 
-    private fun updateWakeBlurRadius(ratio: Float) {
-        wakeAndUnlockBlurRadius = getNewWakeBlurRadius(ratio)
-    }
-
-    private fun getNewWakeBlurRadius(ratio: Float): Float {
-        return if (!wallpaperSupportsAmbientMode) {
-            0f
-        } else {
-            blurUtils.blurRadiusOfRatioForAod(ratio)
-        }
+    private fun updateWakeBlurRadius() {
+        // While the fingerprint unlock animator is running it owns this radius.
+        if (keyguardAnimator != null) return
+        wakeAndUnlockBlurRadius =
+            if (wallpaperSupportsAmbientMode) {
+                blurUtils.blurRadiusOfRatioForAod(prevDozeAmount)
+            } else {
+                0f
+            }
     }
 
     init {
@@ -544,14 +549,11 @@ constructor(
         applicationScope.launch {
             wallpaperInteractor.wallpaperSupportsAmbientMode.collect { supported ->
                 wallpaperSupportsAmbientMode = supported
-                if (getNewWakeBlurRadius(prevDozeAmount) == wakeAndUnlockBlurRadius) {
-                    // Update wake and unlock radius only if the previous value comes from wake-up.
-                    updateWakeBlurRadius(prevDozeAmount)
-                }
             }
         }
         applicationScope.launch {
             blurUtils.maxBlurRadiusFlow.collect {
+                updateWakeBlurRadius()
                 scheduleUpdate()
             }
         }
