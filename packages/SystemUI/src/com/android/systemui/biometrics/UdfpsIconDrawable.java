@@ -73,6 +73,7 @@ public abstract class UdfpsIconDrawable extends Drawable {
 
     @NonNull private final Context mContext;
     private Drawable mUdfpsDrawable;
+    private String mThemedIconPackage;
     private Resources udfpsRes;
     private String[] mUdfpsIcons;
     private String mLastLoadedCustomPath = null;
@@ -230,12 +231,21 @@ public abstract class UdfpsIconDrawable extends Drawable {
         }
     }
 
-    private void updateIcon() {
+    public void updateIcon() {
         if (mIsDestroyed) return;
         
+        UdfpsThemes.Resource theme = UdfpsThemes.icon(mContext);
+        if (theme != null && theme.getPackageName().equals(mThemedIconPackage)) {
+            return;
+        }
         Drawable oldDrawable = mUdfpsDrawable;
-        
-        if (mCurrentIconType == ICON_TYPE_CUSTOM) {
+        Drawable themedIcon = theme == null ? null : theme.loadDrawable();
+        mThemedIconPackage = themedIcon == null ? null : theme.getPackageName();
+        if (themedIcon != null) {
+            mLastLoadedCustomPath = null;
+            mUdfpsDrawable = themedIcon;
+            onVisibilityChanged(mIsVisible);
+        } else if (mCurrentIconType == ICON_TYPE_CUSTOM) {
             loadCustomIcon();
         } else {
             loadPrebuiltIcon();
@@ -249,6 +259,10 @@ public abstract class UdfpsIconDrawable extends Drawable {
                 }
             }
         });
+    }
+
+    public boolean hasThemedIcon() {
+        return mThemedIconPackage != null;
     }
 
     private void loadPrebuiltIcon() {

@@ -27,11 +27,14 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
+import android.database.ContentObserver;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
 import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
 import android.hardware.fingerprint.FingerprintSensorPropertiesInternal;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.AttributeSet;
@@ -50,6 +53,7 @@ import com.android.systemui.biometrics.AuthController;
 import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.statusbar.policy.KeyguardStateController;
 
+import java.util.Objects;
 import java.util.concurrent.Executor;
 
 public class UdfpsAnimation extends ImageView {
@@ -80,7 +84,17 @@ public class UdfpsAnimation extends ImageView {
 
     private boolean mAnimationAdded = false;
     private int mRequestedStyle = -1;
+    private String mRequestedThemePackage;
     private volatile int mLoadGeneration;
+    private boolean mDestroyed;
+
+    private final ContentObserver mThemeObserver = new ContentObserver(
+            new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange) {
+            if (!mDestroyed) updateAnimationStyle();
+        }
+    };
 
     // Default values from dimens
     private final int mDefaultAnimationSize;
@@ -143,6 +157,9 @@ public class UdfpsAnimation extends ImageView {
         updatePosition();
 
         setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.Secure.getUriFor(UdfpsThemes.SETTING), false, mThemeObserver,
+                UserHandle.USER_ALL);
         updateAnimationStyle();
     }
 
@@ -194,15 +211,18 @@ public class UdfpsAnimation extends ImageView {
     private void updateAnimationStyle() {
         final int style = Math.max(0, Settings.System.getIntForUser(mContext.getContentResolver(),
                 Settings.System.UDFPS_ANIM_STYLE, 0, UserHandle.USER_CURRENT));
-        if (style == mRequestedStyle) {
+        final UdfpsThemes.Resource theme = UdfpsThemes.animation(mContext);
+        final String themePackage = theme == null ? null : theme.getPackageName();
+        if (style == mRequestedStyle && Objects.equals(themePackage, mRequestedThemePackage)) {
             return;
         }
         mRequestedStyle = style;
+        mRequestedThemePackage = themePackage;
         final int generation = ++mLoadGeneration;
         hide();
         setBackground(null);
         recognizingAnim = null;
-        if (style == 0) {
+        if (style == 0 && theme == null) {
             return;
         }
 
@@ -212,7 +232,9 @@ public class UdfpsAnimation extends ImageView {
             if (generation != mLoadGeneration) {
                 return;
             }
-            final Drawable drawable = getBgDrawable(style);
+            final Drawable themedDrawable = theme == null ? null : theme.loadDrawable();
+            final Drawable drawable = themedDrawable instanceof AnimationDrawable
+                    ? themedDrawable : (style == 0 ? null : getBgDrawable(style));
             mContext.getMainExecutor().execute(() -> {
                 if (generation != mLoadGeneration) {
                     return;
@@ -345,6 +367,8 @@ public class UdfpsAnimation extends ImageView {
     }
 
     public void destroy() {
+        mDestroyed = true;
+        mContext.getContentResolver().unregisterContentObserver(mThemeObserver);
         // Drop in-flight loads when the controller replaces this view after a configuration change.
         ++mLoadGeneration;
         removeAnimation();

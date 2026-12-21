@@ -38,6 +38,7 @@ import com.android.systemui.Dependency
 import com.android.systemui.biometrics.UdfpsFpIconDrawable
 import com.android.systemui.biometrics.UdfpsGlowRingDrawable
 import com.android.systemui.biometrics.UdfpsIconDrawable
+import com.android.systemui.biometrics.UdfpsThemes
 import com.android.systemui.common.ui.view.TouchHandlingView
 import com.android.systemui.log.TouchHandlingViewLogger
 import com.android.systemui.res.R
@@ -50,7 +51,7 @@ constructor(
     attrs: AttributeSet?,
     defStyleAttrs: Int = 0,
     logger: TouchHandlingViewLogger? = null,
-    tunerService: TunerService,
+    private val tunerService: TunerService,
 ) : FrameLayout(context, attrs, defStyleAttrs), TunerService.Tunable {
 
     val touchHandlingView: TouchHandlingView =
@@ -100,18 +101,21 @@ constructor(
         addBgImageView()
         addIconImageView()
         addTouchHandlingView()
-
-        tunerService.addTunable(this, UDFPS_ICON, UDFPS_ICON_AOD)
     }
 
     override fun onTuningChanged(key: String?, value: String?) {
         when (key) {
-            UDFPS_ICON, UDFPS_ICON_AOD -> {
+            UDFPS_ICON, UDFPS_ICON_AOD, UdfpsThemes.SETTING -> {
+                if (key == UdfpsThemes.SETTING) {
+                    val wasThemed = fingerprintDrawable.hasThemedIcon()
+                    fingerprintDrawable.updateIcon()
+                    if (wasThemed == fingerprintDrawable.hasThemedIcon()) return
+                }
                 iconView.setImageDrawable(null)
                 animatedIconDrawable = AnimatedStateListDrawable()
                 setupIconStates()
                 setupIconTransitions()
-                iconView.setImageDrawable(animatedIconDrawable) 
+                iconView.setImageDrawable(animatedIconDrawable)
             }
             else -> return
         }
@@ -119,10 +123,12 @@ constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        tunerService.addTunable(this, UDFPS_ICON, UDFPS_ICON_AOD, UdfpsThemes.SETTING)
         updateGlowRingClipping()
     }
 
     override fun onDetachedFromWindow() {
+        tunerService.removeTunable(this)
         restoreParentClipping()
         super.onDetachedFromWindow()
     }
@@ -185,7 +191,8 @@ constructor(
      * - Drawable properties can be updated using ImageView properties like imageTintList.
      */
     private fun setupIconStates() {
-        val customUdfpsIcon = !UdfpsGlowRingDrawable.isDefaultIcon(mContext, packageInstalled)
+        val customUdfpsIcon = fingerprintDrawable.hasThemedIcon() ||
+            !UdfpsGlowRingDrawable.isDefaultIcon(mContext, packageInstalled)
 
         val customAodUdfpsIcon = Settings.System.getIntForUser(
             mContext.contentResolver, Settings.System.UDFPS_ICON_AOD, 0, UserHandle.USER_CURRENT
