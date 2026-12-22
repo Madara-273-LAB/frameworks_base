@@ -143,10 +143,18 @@ constructor(
      * @param radius blur radius in pixels.
      * @param opaque if surface is opaque, regardless or having blurs or no.
      * @param scale blur scale effect relative to 1.0
+     * @return whether the window had a surface to apply the blur to.
      */
-    fun applyBlur(viewRootImpl: ViewRootImpl?, radius: Int, opaque: Boolean, scale: Float = 1.0f) {
+    fun applyBlur(
+        viewRootImpl: ViewRootImpl?,
+        radius: Int,
+        opaque: Boolean,
+        scale: Float = 1.0f,
+    ): Boolean {
         if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
-            return
+            // The surface may be a new one next time.
+            lastTargetViewRootImpl = null
+            return false
         }
         updateTransactionApplier(viewRootImpl)
         val builder =
@@ -176,6 +184,7 @@ constructor(
         }
         builder.withOpaque(opaque)
         transactionApplier.scheduleApply(builder.build())
+        return true
     }
 
     private fun updateTransactionApplier(viewRootImpl: ViewRootImpl) {

@@ -403,12 +403,21 @@ constructor(
             val vri = root.viewRootImpl
             TrackTracer.instantForGroup("shade", "shade_blur_radius", blur)
             if (cur != lastAppliedBlurTuple || vri !== lastAppliedBlurVri) {
-                lastAppliedBlurTuple = cur
-                lastAppliedBlurVri = vri
-                blurUtils.applyBlur(vri, blur, opaque, blurScale)
+                if (blurUtils.applyBlur(vri, blur, opaque, blurScale)) {
+                    lastAppliedBlurTuple = cur
+                    lastAppliedBlurVri = vri
+                } else {
+                    // Without a surface nothing was applied. Send it again on the next update.
+                    invalidateLastAppliedBlur()
+                }
             }
             onBlurApplied(blur, zoomOutFromShadeRadius)
         }
+
+    private fun invalidateLastAppliedBlur() {
+        lastAppliedBlurTuple = null
+        lastAppliedBlurVri = null
+    }
 
     private fun onBlurApplied(appliedBlurRadius: Int, zoomOutFromShadeRadius: Float) {
         lastAppliedBlur = appliedBlurRadius
@@ -436,10 +445,14 @@ constructor(
     private val keyguardStateCallback =
         object : KeyguardStateController.Callback {
             override fun onKeyguardFadingAwayChanged() {
-                if (
-                    !keyguardStateController.isKeyguardFadingAway ||
-                        biometricUnlockController.mode != MODE_WAKE_AND_UNLOCK
-                ) {
+                if (!keyguardStateController.isKeyguardFadingAway) {
+                    // Do not leave any unlock blur behind.
+                    updateWakeBlurRadius()
+                    invalidateLastAppliedBlur()
+                    scheduleUpdate()
+                    return
+                }
+                if (biometricUnlockController.mode != MODE_WAKE_AND_UNLOCK) {
                     return
                 }
 
