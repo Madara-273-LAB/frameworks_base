@@ -23,20 +23,35 @@ import android.view.ViewGroup
 import androidx.constraintlayout.widget.Barrier
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.android.systemui.clocks.ClockStyle
+import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
+import com.android.systemui.keyguard.shared.model.Edge
 import com.android.systemui.keyguard.shared.model.KeyguardSection
+import com.android.systemui.keyguard.shared.model.KeyguardState
+import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
+import com.android.systemui.scene.shared.model.Scenes
+import com.android.systemui.statusbar.phone.BiometricUnlockController
 import com.android.systemui.util.settings.SecureSettings
+import dagger.Lazy
 import javax.inject.Inject
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 class KeyguardClockStyleSection
 @Inject
 constructor(
     private val context: Context,
     private val secureSettings: SecureSettings,
+    private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
+    private val biometricUnlockControllerLazy: Lazy<BiometricUnlockController>,
 ) : KeyguardSection() {
     
     private var clockStyleView: ClockStyle? = null
+    private var dismissHandle: DisposableHandle? = null
     private var isCustomClockEnabled: Boolean = false
 
     private val TAG = "KeyguardClockStyleSection"
@@ -66,6 +81,7 @@ constructor(
                 ConstraintLayout.LayoutParams.WRAP_CONTENT
             )
             visibility = View.VISIBLE
+            biometricUnlockController = biometricUnlockControllerLazy.get()
         }
         
         clockStyleView?.let { constraintLayout.addView(it) }
@@ -75,8 +91,29 @@ constructor(
         clockStyleView?.let { clockView ->
             clockView.onTimeChanged()
             clockView.requestLayout()
+
+            dismissHandle?.dispose()
+            dismissHandle =
+                clockView.repeatWhenAttached {
+                    repeatOnLifecycle(Lifecycle.State.CREATED) {
+                        combine(
+                                isDismissingFrom(KeyguardState.AOD),
+                                isDismissingFrom(KeyguardState.DOZING),
+                            ) { aod, dozing ->
+                                aod || dozing
+                            }
+                            .distinctUntilChanged()
+                            .collect { clockView.dismissingAmbientClock = it }
+                    }
+                }
         }
     }
+
+    private fun isDismissingFrom(state: KeyguardState) =
+        keyguardTransitionInteractor.isInTransition(
+            Edge.create(from = state, to = Scenes.Gone),
+            Edge.create(from = state, to = KeyguardState.GONE),
+        )
     
     override fun applyConstraints(constraintSet: ConstraintSet) {
         val currentlyEnabled = try {
@@ -141,6 +178,8 @@ constructor(
     }
     
     override fun removeViews(constraintLayout: ConstraintLayout) {
+        dismissHandle?.dispose()
+        dismissHandle = null
         clockStyleView?.let { clockView ->
             (clockView.parent as? ViewGroup)?.removeView(clockView)
         }

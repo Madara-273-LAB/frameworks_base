@@ -33,6 +33,7 @@ import android.widget.TextView
 import com.android.systemui.Dependency
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.phone.BiometricUnlockController
 import com.android.systemui.tuner.TunerService
 import java.util.Collections
 import java.util.WeakHashMap
@@ -71,6 +72,26 @@ class ClockStyle @JvmOverloads constructor(
 
     private var lastUpdateTimeMillis = 0L
     private var isDozing = false
+
+    internal var biometricUnlockController: BiometricUnlockController? = null
+    internal var dismissingAmbientClock = false
+        set(value) {
+            if (field == value) return
+            field = value
+            syncClockDoze()
+        }
+
+    /** A clock shown in AOD keeps that look until the fingerprint unlock has finished. */
+    private val keepAodClock: Boolean
+        get() =
+            isDozing &&
+                (dismissingAmbientClock ||
+                    when (biometricUnlockController?.mode) {
+                        BiometricUnlockController.MODE_WAKE_AND_UNLOCK,
+                        BiometricUnlockController.MODE_WAKE_AND_UNLOCK_PULSING -> true
+                        else -> false
+                    })
+
     private var callbacksRegistered = false
 
     private var currentShiftX = 0
@@ -119,9 +140,21 @@ class ClockStyle @JvmOverloads constructor(
         override fun onStateChanged(newState: Int) {}
 
         override fun onDozingChanged(dozing: Boolean) {
-            if (isHomeScreenClock || isDozing == dozing) return
-            applyDozing(dozing)
+            if (isHomeScreenClock) return
+            val clockDozing = dozing || keepAodClock
+            if (isDozing != clockDozing) applyDozing(clockDozing)
         }
+    }
+
+    private val biometricUnlockListener =
+        object : BiometricUnlockController.BiometricUnlockEventsListener {
+            override fun onModeChanged(mode: Int) = syncClockDoze()
+
+            override fun onResetMode() = syncClockDoze()
+        }
+
+    private fun syncClockDoze() {
+        statusBarStateListener.onDozingChanged(statusBarStateController.isDozing)
     }
 
     override fun onFinishInflate() {
@@ -152,6 +185,7 @@ class ClockStyle @JvmOverloads constructor(
             HOME_CLOCK_MARGIN_START_KEY,
         )
         statusBarStateController.addCallback(statusBarStateListener)
+        biometricUnlockController?.addListener(biometricUnlockListener)
 
         isDozing = !isHomeScreenClock && statusBarStateController.isDozing
         if (isDozing) {
@@ -177,6 +211,7 @@ class ClockStyle @JvmOverloads constructor(
         if (!callbacksRegistered) return
 
         statusBarStateController.removeCallback(statusBarStateListener)
+        biometricUnlockController?.removeListener(biometricUnlockListener)
         tunerService.removeTunable(this)
         handler.removeCallbacks(burnInProtectionRunnable)
         handler.removeCallbacks(aodTickRunnable)
