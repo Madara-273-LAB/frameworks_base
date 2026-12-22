@@ -215,8 +215,9 @@ public class WallpaperUtils {
         Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(result);
         
-        int downWidth = width / pixelSize;
-        int downHeight = height / pixelSize;
+        pixelSize = Math.max(pixelSize, 1);
+        int downWidth = Math.max(width / pixelSize, 1);
+        int downHeight = Math.max(height / pixelSize, 1);
         Bitmap downscaled = Bitmap.createScaledBitmap(bitmap, downWidth, downHeight, false);
         Bitmap upscaled = Bitmap.createScaledBitmap(downscaled, width, height, false);
         
@@ -409,7 +410,7 @@ public class WallpaperUtils {
         int[] pixels = new int[width * height];
         mutableBitmap.getPixels(pixels, 0, width, 0, 0, width, height);
         
-        int step = 256 / levels;
+        int step = 256 / Math.min(Math.max(levels, 2), 256);
         
         for (int i = 0; i < pixels.length; i++) {
             int pixel = pixels[i];
