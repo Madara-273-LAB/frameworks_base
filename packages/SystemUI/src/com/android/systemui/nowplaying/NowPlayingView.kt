@@ -32,8 +32,11 @@ import android.os.Looper
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.Log
+import android.view.View
+import android.view.ViewTreeObserver
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.isVisible
@@ -50,6 +53,14 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
         private const val MARQUEE_DELAY_MS = 1500L
         private const val MARQUEE_GAP_MULTIPLIER = 3f
         private const val MAX_WIDTH_RATIO = 0.55f
+        private const val OBSTACLE_GAP_DP = 8f
+
+        /** Views that share the bottom of the lock screen and AOD with this one. */
+        private val OBSTACLE_IDS = intArrayOf(
+            R.id.keyguard_indication_text,
+            R.id.keyguard_indication_text_bottom,
+            R.id.device_entry_icon_view,
+        )
     }
 
     private val trackPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -102,7 +113,7 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
             invalidate()
         }
 
-    var verticalPosition: Float = 0.98f
+    var verticalPosition: Float = 0.88f
         set(value) {
             field = value.coerceIn(0.1f, 1.0f)
             invalidate()
@@ -204,6 +215,16 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
     private var contentBottom: Float = 0f
     private val hitSlop: Float by lazy {
         24f * resources.displayMetrics.density
+    }
+
+    private val obstacles = arrayOfNulls<View>(OBSTACLE_IDS.size)
+    private val ownLocation = IntArray(2)
+    private val obstacleLocation = IntArray(2)
+    private var drawnPosition: Float = 0f
+    private val obstacleListener = ViewTreeObserver.OnPreDrawListener {
+        // The battery text and the fingerprint icon move without telling this view.
+        if (visible && hasDisplayContent() && findFreePosition() != drawnPosition) invalidate()
+        true
     }
 
     var visible: Boolean
@@ -460,7 +481,14 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
         return super.onTouchEvent(event)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        viewTreeObserver.addOnPreDrawListener(obstacleListener)
+    }
+
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnPreDrawListener(obstacleListener)
+        obstacles.fill(null)
         super.onDetachedFromWindow()
         
         fadeAnimator?.cancel()
@@ -486,19 +514,80 @@ class NowPlayingView(context: Context) : FrameLayout(context) {
         if (!hasDisplayContent()) return
 
         val centerX = width / 2f
-        val yPosition = height * verticalPosition
+        val yPosition = findFreePosition()
+        drawnPosition = yPosition
 
         if (cachedWidth != width) {
             cachedWidth = width
             cachedMaxWidth = width * MAX_WIDTH_RATIO
         }
 
-        if (lyricsMode && currentLyric.isNotEmpty()) {
+        if (showsLyrics()) {
             drawLyricsStyle(canvas, centerX, yPosition, cachedMaxWidth)
         } else if (useCompactStyle) {
             drawCompactStyleWithMarquee(canvas, centerX, yPosition, cachedMaxWidth)
         } else {
             drawNormalStyle(canvas, centerX, yPosition, cachedMaxWidth)
+        }
+    }
+
+    /** The chosen baseline, or the closest one above it that does not cover other views. */
+    private fun findFreePosition(): Float {
+        val above = contentAbove()
+        val below = contentBelow()
+        val gap = OBSTACLE_GAP_DP * resources.displayMetrics.density
+        var position = (height * verticalPosition).coerceAtMost(height - below)
+        getLocationInWindow(ownLocation)
+        // Moving above one view can lead to the next one, the text only ever goes up.
+        repeat(OBSTACLE_IDS.size) {
+            for (i in OBSTACLE_IDS.indices) {
+                val view = obstacleAt(i) ?: continue
+                view.getLocationInWindow(obstacleLocation)
+                val top = (obstacleLocation[1] - ownLocation[1]).toFloat()
+                if (position + below + gap > top && position - above - gap < top + view.height) {
+                    position = top - gap - below
+                }
+            }
+        }
+        return position.coerceAtLeast(above)
+    }
+
+    private fun obstacleAt(index: Int): View? {
+        var view = obstacles[index]
+        if (view == null || !view.isAttachedToWindow) {
+            view = rootView.findViewById(OBSTACLE_IDS[index])
+            obstacles[index] = view
+        }
+        if (view == null || !view.isShown || view.height == 0) return null
+        val hidden = if (view is TextView) {
+            // The text fades between two messages, its container tells if the area is hidden.
+            view.text.isNullOrEmpty() || (view.parent as? View)?.alpha == 0f
+        } else {
+            view.alpha == 0f
+        }
+        return if (hidden) null else view
+    }
+
+    private fun showsLyrics(): Boolean = lyricsMode && currentLyric.isNotEmpty()
+
+    private fun contentAbove(): Float {
+        val textSize = trackPaint.textSize
+        return when {
+            showsLyrics() -> textSize * 2.12f
+            iconStyle == ICON_STYLE_DISABLED -> textSize
+            useCompactStyle -> maxOf(textSize, iconSize / 2f + textSize / 4f)
+            else -> maxOf(textSize, iconSize + iconPaddingNormal)
+        }
+    }
+
+    private fun contentBelow(): Float {
+        val textSize = trackPaint.textSize
+        return when {
+            showsLyrics() -> textSize * 1.42f
+            useCompactStyle -> if (iconStyle == ICON_STYLE_DISABLED) textSize * 0.3f
+                else maxOf(textSize * 0.3f, iconSize / 2f - textSize / 4f)
+            artistName.isEmpty() -> textSize * 0.3f
+            else -> textSize + titleArtistGap + artistPaint.textSize * 0.3f
         }
     }
 
