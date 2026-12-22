@@ -467,6 +467,9 @@ public class TunerServiceImpl extends TunerService {
                 int flags, int userId) {
             for (Uri u : uris) {
                 String key = mListeningUris.get(u);
+                if (key == null) {
+                    continue;
+                }
                 if (userId == mUserTracker.getUserId() || isLineageGlobal(key)) {
                     reloadSetting(u);
                 }
