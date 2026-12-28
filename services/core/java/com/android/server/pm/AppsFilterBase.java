@@ -54,6 +54,7 @@ import com.android.server.utils.WatchedArrayMap;
 import com.android.server.utils.WatchedArraySet;
 import com.android.server.utils.WatchedSparseBooleanMatrix;
 import com.android.server.utils.WatchedSparseSetArray;
+import com.android.server.wm.sandbox.apphide.AppHideService;
 import com.android.server.wm.sandbox.applist.AppListService;
 
 import java.io.PrintWriter;
@@ -379,6 +380,40 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 || pkg.startsWith("org.protonaosp.");
     }
 
+    private static boolean isHiddenFromAllApps(@NonNull Computer snapshot, int callingUid,
+            @Nullable Object callingSetting, @NonNull PackageStateInternal targetPkgSetting,
+            int targetUid) {
+        final AppHideService appHideService = AppHideService.getInstance();
+        if (appHideService == null || !appHideService.isHiddenFromApps(
+                targetPkgSetting.getPackageName(), UserHandle.getUserId(targetUid))) {
+            return false;
+        }
+        if (Process.isSdkSandboxUid(callingUid)) {
+            return !isQueryableBySdkSandbox(callingUid, targetUid);
+        }
+        SharedUserApi sharedUser = null;
+        if (callingSetting instanceof PackageStateInternal) {
+            final PackageStateInternal ps = (PackageStateInternal) callingSetting;
+            if (!ps.hasSharedUser()) {
+                return !appHideService.canSeeHiddenPackages(ps.getPackageName());
+            }
+            sharedUser = snapshot.getSharedUser(ps.getSharedUserAppId());
+        } else if (callingSetting instanceof SharedUserApi) {
+            sharedUser = (SharedUserApi) callingSetting;
+        }
+        if (sharedUser == null) {
+            return true;
+        }
+        final ArraySet<? extends PackageStateInternal> packageStates =
+                sharedUser.getPackageStates();
+        for (int i = packageStates.size() - 1; i >= 0; i--) {
+            if (appHideService.canSeeHiddenPackages(packageStates.valueAt(i).getPackageName())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean isHiddenByAppListRule(@NonNull Computer snapshot, int callingUid,
             @Nullable Object callingSetting, @NonNull PackageStateInternal targetPkgSetting) {
         final AppListService appListService = AppListService.getInstance();
@@ -448,6 +483,13 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
                 return false;
             }
             final Computer computer = (Computer) snapshot;
+            final int hiddenTargetUid = UserHandle.getUid(userId, targetPkgSetting.getAppId());
+            if (isHiddenFromAllApps(computer, callingUid, callingSetting, targetPkgSetting,
+                    hiddenTargetUid)
+                    && !isImplicitlyQueryable(callingUid, hiddenTargetUid)
+                    && !isRetainedImplicitlyQueryable(callingUid, hiddenTargetUid)) {
+                return true;
+            }
             if (isHiddenByAppListRule(computer, callingUid, callingSetting, targetPkgSetting)) {
                 return true;
             }
