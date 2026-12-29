@@ -1068,9 +1068,9 @@ constructor(
         }
         val user = UserHandle.of(ActivityManager.getCurrentUser())
         val useStockMedia = rememberStockQsMediaEnabled(user)
-        val compactMedia = rememberObservedSetting("qs_compact_media_player_mode", false) {
+        val compactMedia = rememberObservedSetting("qs_compact_media_player_mode", true) {
             Settings.System.getIntForUser(
-                it.contentResolver, "qs_compact_media_player_mode", 0, user.identifier,
+                it.contentResolver, "qs_compact_media_player_mode", 1, user.identifier,
             ) != 0
         }
         return MatrixxPanel(

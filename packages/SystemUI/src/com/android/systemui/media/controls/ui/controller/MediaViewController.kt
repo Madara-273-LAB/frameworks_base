@@ -157,7 +157,7 @@ constructor(
 
     private val isCompactMode: Boolean = Settings.System.getIntForUser(
             context.contentResolver,
-            "qs_compact_media_player_mode", 0, UserHandle.USER_CURRENT
+            "qs_compact_media_player_mode", 1, UserHandle.USER_CURRENT
         ) != 0
 
     /** A callback for config changes */
