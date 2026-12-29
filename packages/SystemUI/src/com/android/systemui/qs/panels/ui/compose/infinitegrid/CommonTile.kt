@@ -99,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.android.compose.modifiers.size
 import com.android.compose.modifiers.thenIf
+import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.ui.graphics.painter.rememberDrawablePainter
 import com.android.systemui.Flags
 import com.android.systemui.Flags.iconRefresh2025
@@ -128,6 +129,53 @@ private const val TEST_TAG_TOGGLE = "qs_tile_toggle_target"
 private const val TEST_TAG_SMALL = "qs_tile_small"
 private const val TEST_TAG_LARGE = "qs_tile_large"
 
+/** Draws the background of a tile icon in one of the [QSTileIconShapes]. */
+@Composable
+internal fun Modifier.tileIconShape(shapeKey: String, colors: TileColors): Modifier {
+    val shape = remember(shapeKey) { QSTileIconShapes.shapeForKey(shapeKey) }
+    val overlayPath = remember(shapeKey) {
+        QSTileIconShapes.OVERLAY_BY_KEY[shapeKey]?.let { pathData ->
+            try {
+                PathParser.createPathFromPathData(pathData)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+    }
+    val animatedColor by animateColorAsState(colors.background, label = "QSTileCircleBgColor")
+    val outlineColor by animateColorAsState(colors.outline, label = "QSTileOutlineColor")
+
+    return this
+        .thenIf(shapeKey !in QSTileIconShapes.NO_BACKGROUND_KEYS) {
+            Modifier
+                .clip(shape)
+                .drawBehind {
+                    val brush = colors.iconBackgroundGradient
+                    if (brush != null) {
+                        drawRect(brush = brush)
+                    } else {
+                        drawRect(color = animatedColor)
+                    }
+                }
+        }
+        .thenIf(overlayPath != null) {
+            Modifier.drawWithContent {
+                drawContent()
+                overlayPath?.let { path ->
+                    val scaledPath = Path(path)
+                    val matrix = Matrix()
+                    matrix.setScale(size.width / 100f, size.height / 100f)
+                    scaledPath.transform(matrix)
+                    drawPath(path = scaledPath.asComposePath(), color = outlineColor)
+                }
+            }
+        }
+}
+
+/** Shapes without a background need the icon in the colour of the outline. */
+internal fun tileIconShapeContentColor(shapeKey: String, colors: TileColors): Color =
+    if (shapeKey in QSTileIconShapes.NO_BACKGROUND_KEYS) colors.outline else colors.icon
+
 @Composable
 fun ClassicTileContent(
     label: String,
@@ -137,29 +185,7 @@ fun ClassicTileContent(
     labelHide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val isNoBackground = iconShapeKey in QSTileIconShapes.NO_BACKGROUND_KEYS
-    val iconShape = remember(iconShapeKey) {
-        QSTileIconShapes.shapeForKey(iconShapeKey)
-    }
-
-    val overlayPathData = remember(iconShapeKey) {
-        QSTileIconShapes.OVERLAY_BY_KEY[iconShapeKey]
-    }
-    val overlayPath = remember(overlayPathData) {
-        overlayPathData?.let { pathData ->
-            try {
-                PathParser.createPathFromPathData(pathData)
-            } catch (_: RuntimeException) {
-                null
-            }
-        }
-    }
-
-    val animatedColor by animateColorAsState(colors.background, label = "QSTileCircleBgColor")
-    val animatedOutlineColor by animateColorAsState(colors.outline, label = "QSTileOutlineColor")
-
-    val classicIconSize = rememberClassicTileIconSize()
-    val boxHeight = if (labelHide) classicIconSize else classicIconSize - 8.dp
+    val boxHeight = classicTileIconBoxSize(labelHide)
     val iconSize = boxHeight * 0.5f
 
     Column(
@@ -170,59 +196,136 @@ fun ClassicTileContent(
         Box(
             modifier = Modifier
                 .size(boxHeight)
-                .thenIf(!isNoBackground) {
-                    Modifier
-                        .clip(iconShape)
-                        .drawBehind {
-                            val brush = colors.iconBackgroundGradient
-                            if (brush != null) {
-                                drawRect(brush = brush)
-                            } else {
-                                drawRect(color = animatedColor)
-                            }
-                        }
-                }
-                .thenIf(overlayPath != null) {
-                    Modifier.drawWithContent {
-                        drawContent()
-                        overlayPath?.let { path ->
-                            val scaledPath = Path(path)
-                            val matrix = Matrix()
-                            matrix.setScale(size.width / 100f, size.height / 100f)
-                            scaledPath.transform(matrix)
-                            drawPath(
-                                path = scaledPath.asComposePath(),
-                                color = animatedOutlineColor,
-                            )
-                        }
-                    }
-                },
+                .tileIconShape(iconShapeKey, colors),
         ) {
             SmallTileContent(
                 iconProvider = iconProvider,
-                color = if (!isNoBackground) colors.icon else animatedOutlineColor,
+                color = tileIconShapeContentColor(iconShapeKey, colors),
                 size = { iconSize },
                 modifier = Modifier.align(Alignment.Center),
             )
         }
 
         if (!labelHide) {
-            val labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-            BasicText(
-                text = label,
-                style = TextStyle(
-                    fontSize = (classicIconSize * 0.15625f).value.sp,
-                    textAlign = TextAlign.Center,
-                    hyphens = Hyphens.Auto,
-                ),
-                color = { labelColor },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .fillMaxWidth(),
+            ClassicTileLabel(label)
+        }
+    }
+}
+
+@Composable
+internal fun ClassicTileLabel(label: String) {
+    val classicIconSize = rememberClassicTileIconSize()
+    val labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+    BasicText(
+        text = label,
+        style = TextStyle(
+            fontSize = (classicIconSize * 0.15625f).value.sp,
+            textAlign = TextAlign.Center,
+            hyphens = Hyphens.Auto,
+        ),
+        color = { labelColor },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .fillMaxWidth(),
+    )
+}
+
+internal val ClassicLargeTileGap = 10.dp
+
+@Composable
+internal fun classicTileIconBoxSize(labelHide: Boolean): Dp =
+    rememberClassicTileIconSize() - (if (labelHide) 0.dp else 8.dp)
+
+/** Leaves a margin around the icon when the tile is only as high as the icon. */
+@Composable
+internal fun classicLargeTileIconBoxSize(labelHide: Boolean): Dp =
+    rememberClassicTileIconSize() - (if (labelHide) 16.dp else 8.dp)
+
+/** Wide tiles of the classic style have the same tone as the tiles of the card style. */
+@Composable
+internal fun classicLargeTileColor(): Color = CustomColorScheme.current.qsTileColor
+
+/**
+ * Colors of the icon on a wide classic tile. An icon without a color of its own would otherwise
+ * repeat the tone of the tile and blend into it.
+ */
+@Composable
+private fun classicLargeTileIconColors(colors: TileColors, tileColor: Color): TileColors {
+    val background =
+        when {
+            colors.iconBackground != Color.Transparent -> colors.iconBackground
+            colors.background == tileColor -> LocalAndroidColorScheme.current.surfaceEffect2
+            else -> colors.background
+        }
+    return colors.copy(background = background)
+}
+
+/** A wide tile of the classic style: the icon keeps its shape and the labels are next to it. */
+@Composable
+internal fun ClassicLargeTileContent(
+    label: String,
+    secondaryLabel: String?,
+    iconProvider: Context.() -> Icon,
+    iconShapeKey: String,
+    colors: TileColors,
+    labelHide: Boolean,
+    isVisible: () -> Boolean,
+    accessibilityUiState: AccessibilityUiState,
+    toggleClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val iconBoxSize = classicLargeTileIconBoxSize(labelHide)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val largeColor = classicLargeTileColor()
+    val iconColors = classicLargeTileIconColors(colors, largeColor)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ClassicLargeTileGap),
+        modifier = modifier
+            .drawBehind { drawRect(largeColor) }
+            .padding(start = TileStartPadding, end = TileEndPadding),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(iconBoxSize)
+                .tileIconShape(iconShapeKey, iconColors)
+                .thenIf(toggleClick != null) {
+                    Modifier
+                        .combinedClickable(
+                            onClick = toggleClick!!,
+                            onLongClick = onLongClick,
+                            hapticFeedbackEnabled = !Flags.msdlFeedback(),
+                        )
+                        .semantics {
+                            contentDescription = accessibilityUiState.contentDescription
+                            stateDescription = accessibilityUiState.stateDescription
+                            accessibilityUiState.toggleableState?.let { toggleableState = it }
+                            role = Role.Switch
+                        }
+                        .sysuiResTag(TEST_TAG_TOGGLE)
+                },
+        ) {
+            SmallTileContent(
+                iconProvider = iconProvider,
+                color = tileIconShapeContentColor(iconShapeKey, iconColors),
+                size = { iconBoxSize * 0.5f },
+                modifier = Modifier.align(Alignment.Center),
             )
         }
+        LargeTileLabels(
+            label = label,
+            secondaryLabel = secondaryLabel,
+            colors = colors.copy(
+                label = onSurface,
+                secondaryLabel = onSurface.copy(alpha = 0.7f),
+            ),
+            accessibilityUiState = accessibilityUiState,
+            isVisible = isVisible,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

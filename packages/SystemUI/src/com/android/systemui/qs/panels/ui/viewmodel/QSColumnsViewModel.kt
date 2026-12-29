@@ -71,17 +71,8 @@ constructor(
             initialValue = false,
         )
 
-    private val classicStyle by
-        hydrator.hydratedStateOf(
-            traceName = "classicStyle",
-            source = largeTileSpanInteractor.classicStyle,
-            initialValue = false,
-        )
-
     val largeSpan: Int by derivedStateOf {
-        if (classicStyle) {
-            1
-        } else if (useExtraLargeTiles) {
+        if (useExtraLargeTiles) {
             if (columns > maxSpan) columns / 2 else columns
         } else {
             largeTileSpanInteractor.defaultTileMaxWidth

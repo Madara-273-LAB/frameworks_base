@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -237,8 +238,7 @@ fun ContentScope.Tile(
         val hapticEnabled = rememberTileHaptic()
         val classicStyle = rememberQSPanelStyle()
 
-        if (tile.spec.spec == "sound" && !iconOnly) {
-            if (classicStyle) return@trace
+        if (tile.spec.spec == "sound" && !iconOnly && !classicStyle) {
             QSTileRingerSlider()
             return@trace
         }
@@ -251,7 +251,10 @@ fun ContentScope.Tile(
         )
 
         val shapeMode = if (useMinimalStyle) 0 else rememberTileShapeMode()
-        val wantCircle = !useMinimalStyle && shapeMode == 4 && iconOnly
+        // The card style can give the small tiles a shape of their own. Large tiles keep theirs.
+        val cardShapeKey = rememberQSCardTileIconShapeKey().takeIf { iconOnly && !classicStyle }
+        val wantCircle =
+            cardShapeKey != null || (!useMinimalStyle && shapeMode == 4 && iconOnly)
         val tileShape =
             if (wantCircle && !classicStyle) {
                 CircleShape
@@ -373,7 +376,40 @@ fun ContentScope.Tile(
                         }
                     }
 
-            if (wantCircle || classicStyle) {
+            if (classicStyle && !iconOnly) {
+                val toggleClick: (() -> Unit)? =
+                    {
+                            if (hapticEnabled) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            tile.toggleClick()
+                        }
+                        .takeIf { isDualTarget && isClickable }
+                ClassicLargeTileContent(
+                    label = uiState.label,
+                    secondaryLabel = uiState.secondaryLabel,
+                    iconProvider = { getTileIcon(icon = icon) },
+                    iconShapeKey = iconShapeKey,
+                    colors = colors,
+                    labelHide = labelHide,
+                    isVisible = isVisible,
+                    accessibilityUiState = uiState.accessibilityUiState,
+                    toggleClick = toggleClick,
+                    onLongClick = longClick,
+                    modifier =
+                        Modifier.fillMaxSize()
+                            .clip(RoundedCornerShape(CommonTileDefaults.InactiveCornerRadius))
+                            .tileCombinedClickable(
+                                onClick = { click?.invoke() ?: Unit },
+                                onLongClick = longClick,
+                                accessibilityUiState = uiState.accessibilityUiState,
+                                iconOnly = false,
+                                isDualTarget = isDualTarget,
+                                interactionSource = interactionSource.takeIf { bounceContainer },
+                            )
+                            .tileTestTag(iconOnly = false),
+                )
+            } else if (wantCircle || classicStyle) {
                 val interaction = remember { MutableInteractionSource() }
 
                 Box(
@@ -384,8 +420,16 @@ fun ContentScope.Tile(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(tileHeight)
-                            .thenIf(!classicStyle) {
+                            .then(
+                                if (cardShapeKey != null) {
+                                    Modifier
+                                        .aspectRatio(1f)
+                                        .tileIconShape(cardShapeKey, colors)
+                                } else {
+                                    Modifier.size(tileHeight)
+                                }
+                            )
+                            .thenIf(!classicStyle && cardShapeKey == null) {
                                 Modifier
                                     .clip(CircleShape)
                                     .drawBehind {
@@ -412,7 +456,8 @@ fun ContentScope.Tile(
                         if (!classicStyle) {
                             SmallTileContent(
                                 iconProvider = iconProvider,
-                                color = colors.icon,
+                                color = cardShapeKey?.let { tileIconShapeContentColor(it, colors) }
+                                    ?: colors.icon,
                                 modifier = Modifier.bounceScale {
                                     contentBounceable.iconBounceScale
                                 },
@@ -790,6 +835,19 @@ fun rememberQSTileLabelHide(): Boolean {
             UserHandle.USER_CURRENT
         ) != 0
     }
+}
+
+/** The shape of the small tiles in the card style, or null for the usual look. */
+@Composable
+fun rememberQSCardTileIconShapeKey(): String? {
+    val key = rememberObservedSetting(Settings.System.QS_CARD_TILE_ICON_SHAPE, "") { ctx ->
+        Settings.System.getStringForUser(
+            ctx.contentResolver,
+            Settings.System.QS_CARD_TILE_ICON_SHAPE,
+            UserHandle.USER_CURRENT
+        ) ?: ""
+    }
+    return key.takeIf { QSTileIconShapes.isKnownKey(it) }
 }
 
 @Composable

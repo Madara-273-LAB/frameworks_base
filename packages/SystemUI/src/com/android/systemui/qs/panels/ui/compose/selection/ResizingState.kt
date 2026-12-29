@@ -16,6 +16,8 @@
 
 package com.android.systemui.qs.panels.ui.compose.selection
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.animateTo
@@ -97,6 +99,11 @@ class ResizingState(tileSpec: TileSpec, startsAsIcon: Boolean) {
                 QSDragAnchor.Large at max
             }
         )
+    }
+
+    /** Waits for the end of the movement that follows a drag. */
+    suspend fun awaitSettled() {
+        snapshotFlow { anchoredDraggableState.isAnimationRunning }.first { !it }
     }
 
     suspend fun updateCurrentValue(isIcon: Boolean) {

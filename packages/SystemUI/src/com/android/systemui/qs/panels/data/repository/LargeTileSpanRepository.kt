@@ -82,6 +82,9 @@ constructor(
         awaitClose { cr.unregisterContentObserver(observer) }
     }
 
+    val currentClassicStyle: Boolean
+        get() = readQSPanelStyleEnabled()
+
     private fun readQSPanelStyleEnabled(): Boolean {
         return try {
             Settings.System.getIntForUser(

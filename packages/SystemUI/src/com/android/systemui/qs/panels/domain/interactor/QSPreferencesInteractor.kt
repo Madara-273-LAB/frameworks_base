@@ -32,6 +32,14 @@ class QSPreferencesInteractor @Inject constructor(private val repo: QSPreference
         repo.writeLargeTileSpecs(specs)
     }
 
+    fun addLargeTilesSpecs(specs: Set<TileSpec>) {
+        repo.addLargeTileSpecs(specs)
+    }
+
+    fun resetLargeTilesSpecs() {
+        repo.resetLargeTileSpecs()
+    }
+
     fun removeLargeTilesSpecs(specs: Set<TileSpec>) {
         repo.removeLargeTileSpecs(specs)
     }

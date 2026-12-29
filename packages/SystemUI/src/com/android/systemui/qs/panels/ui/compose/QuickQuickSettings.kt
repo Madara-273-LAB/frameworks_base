@@ -79,7 +79,7 @@ fun ContentScope.QuickQuickSettings(
             ) { sizedTile, interactionSource ->
                 Tile(
                     tile = sizedTile.tile,
-                    iconOnly = classicStyle || sizedTile.isIcon,
+                    iconOnly = sizedTile.isIcon,
                     squishiness = { squishiness },
                     coroutineScope = scope,
                     tileHapticsViewModelFactoryProvider =
@@ -113,7 +113,7 @@ fun ContentScope.QuickQuickSettings(
                 Element(it.tile.spec.toElementKey(), Modifier) {
                     Tile(
                         tile = it.tile,
-                        iconOnly = classicStyle || it.isIcon,
+                        iconOnly = it.isIcon,
                         squishiness = { squishiness },
                         coroutineScope = scope,
                         bounceableInfo =

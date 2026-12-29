@@ -8088,6 +8088,12 @@ public final class Settings {
         public static final String QS_TILE_ICON_SHAPE = "qs_tile_icon_shape";
 
         /**
+         * Select shape of the small tiles for card QS panel style
+         * @hide
+         */
+        public static final String QS_CARD_TILE_ICON_SHAPE = "qs_card_tile_icon_shape";
+
+        /**
          * Classic tile icon size in dp for QS panel
          * @hide
          */

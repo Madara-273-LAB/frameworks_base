@@ -146,7 +146,7 @@ constructor(
             ) { sizedTile, interactionSource ->
                 Tile(
                     tile = sizedTile.tile,
-                    iconOnly = classicStyle || iconTilesViewModel.isIconTile(sizedTile.tile.spec),
+                    iconOnly = iconTilesViewModel.isIconTile(sizedTile.tile.spec),
                     squishiness = { squishiness },
                     tileHapticsViewModelFactoryProvider = tileHapticsViewModelFactoryProvider,
                     coroutineScope = scope,
@@ -194,7 +194,7 @@ constructor(
                 Element(it.tile.spec.toElementKey(), Modifier) {
                     Tile(
                         tile = it.tile,
-                        iconOnly = classicStyle || iconTilesViewModel.isIconTile(it.tile.spec),
+                        iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
                         squishiness = { squishiness },
                         tileHapticsViewModelFactoryProvider = tileHapticsViewModelFactoryProvider,
                         coroutineScope = scope,

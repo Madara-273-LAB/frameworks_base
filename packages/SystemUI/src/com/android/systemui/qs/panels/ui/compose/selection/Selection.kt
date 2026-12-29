@@ -76,7 +76,6 @@ import com.android.compose.modifiers.thenIf
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.ActiveTileCornerRadius
 import com.android.systemui.common.ui.compose.gestures.dragSpy
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.InactiveCornerRadius
-import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberTileShapeMode
 import com.android.systemui.qs.panels.ui.compose.selection.SelectionDefaults.BADGE_ANGLE_RAD
 import com.android.systemui.qs.panels.ui.compose.selection.SelectionDefaults.BadgeIconSize
@@ -117,6 +116,7 @@ fun InteractiveTileContainer(
     onClick: () -> Unit = {},
     contentDescription: String? = null,
     iconOnly: Boolean,
+    borderScale: () -> Float = { 1f },
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val transition: Transition<Decoration> = updateTransition(tileState.decoration())
@@ -134,9 +134,10 @@ fun InteractiveTileContainer(
         modifier.resizable(tileState == Selected, resizingState).selectionBorder(
             MaterialTheme.colorScheme.primary,
             SelectedBorderWidth,
-            iconOnly
+            iconOnly,
+            borderScale,
         ) {
-            selectionBorderAlpha
+            selectionBorderAlpha * borderScale().coerceIn(0f, 1f)
         }
     ) {
         content()
@@ -202,10 +203,10 @@ private fun Modifier.selectionBorder(
     selectionColor: Color,
     selectionBorderWidth: Dp,
     iconOnly: Boolean,
+    borderScale: () -> Float,
     selectionAlpha: () -> Float = { 0f }
 ): Modifier {
     val shapeMode = rememberTileShapeMode()
-    val panelStyle = rememberQSPanelStyle()
     val borderRadiusPx = with(LocalDensity.current) {
         when (shapeMode) {
             1 -> InactiveCornerRadius.toPx()
@@ -222,7 +223,7 @@ private fun Modifier.selectionBorder(
         val borderWidthPx = selectionBorderWidth.toPx()
         val alpha = selectionAlpha()
 
-        if (panelStyle || (shapeMode == 4 && iconOnly)) {
+        if (shapeMode == 4 && iconOnly && borderScale() == 1f) {
             val w = this.size.width
             val h = this.size.height
             val radius = (min(w, h) - borderWidthPx) / 2f
@@ -444,8 +445,10 @@ private data object NoDecoration : Decoration {
     override val offset: Offset = Offset.Zero
 }
 
+internal val SelectedTileBorderWidth = 2.dp
+
 private object SelectionDefaults {
-    val SelectedBorderWidth = 2.dp
+    val SelectedBorderWidth = SelectedTileBorderWidth
     val BadgeSize = 24.dp
     val BadgeIconSize = 16.sp
     val BadgeXOffset = -4.dp

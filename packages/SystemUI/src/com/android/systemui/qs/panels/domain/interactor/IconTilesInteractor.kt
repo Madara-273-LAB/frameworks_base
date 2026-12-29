@@ -64,7 +64,7 @@ constructor(
     }
 
     fun resetToDefault() {
-        preferencesInteractor.setLargeTilesSpecs(repo.defaultLargeTiles)
+        preferencesInteractor.resetLargeTilesSpecs()
     }
 
     fun resize(spec: TileSpec, toIcon: Boolean) {
@@ -74,14 +74,14 @@ constructor(
 
         val isIcon = !largeTilesSpecs.value.contains(spec)
         if (toIcon && !isIcon) {
-            preferencesInteractor.setLargeTilesSpecs(largeTilesSpecs.value - spec)
+            preferencesInteractor.removeLargeTilesSpecs(setOf(spec))
             uiEventLogger.log(
                 /* event= */ QSEditEvent.QS_EDIT_RESIZE_SMALL,
                 /* uid= */ 0,
                 /* packageName= */ spec.metricSpec,
             )
         } else if (!toIcon && isIcon) {
-            preferencesInteractor.setLargeTilesSpecs(largeTilesSpecs.value + spec)
+            preferencesInteractor.addLargeTilesSpecs(setOf(spec))
             uiEventLogger.log(
                 /* event= */ QSEditEvent.QS_EDIT_RESIZE_LARGE,
                 /* uid= */ 0,

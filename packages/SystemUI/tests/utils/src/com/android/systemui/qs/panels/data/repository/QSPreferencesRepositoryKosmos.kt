@@ -29,6 +29,7 @@ val Kosmos.qsPreferencesRepository by
             userFileManager,
             userRepository,
             defaultLargeTilesRepository,
+            largeTileSpanRepository,
             testDispatcher,
             FakeLogBuffer.Factory.create(),
             broadcastDispatcher,

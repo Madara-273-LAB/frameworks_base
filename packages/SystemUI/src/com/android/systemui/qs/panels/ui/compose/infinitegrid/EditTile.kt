@@ -18,6 +18,17 @@
 
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
+import com.android.systemui.qs.panels.ui.compose.selection.SelectedTileBorderWidth
+import kotlinx.coroutines.flow.drop
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -124,6 +135,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -784,7 +798,7 @@ private fun CurrentTilesGridContent(
                     with(resizingOperation) {
                         // Commit the new size of the tile IF the size changed. Do this check before
                         // a snapshot is taken to avoid saving an unnecessary snapshot
-                        val isIcon = spec !in listState.largeTilesSpecs
+                        val isIcon = spec !in currentListState.largeTilesSpecs
                         if (isIcon != toIcon) {
                             onEditAction(EditAction.ResizeTile(spec, toIcon))
                         }
@@ -1060,15 +1074,19 @@ private fun LazyGridItemScope.TileGridCell(
     val tileState by rememberTileState(cell.tile, selectionState)
     val resizingState = rememberResizingState(cell.tile.tileSpec, cell.isIcon)
 
+    val currentOnResize by rememberUpdatedState(onResize)
     if (tileState == TileState.Selected) {
         // If the tile is selected, listen to new target values from the draggable anchor to toggle
         // the tile's size
         LaunchedEffect(resizingState) {
+            // The first value is the size the tile had before it was selected
             snapshotFlow { resizingState.temporaryResizeOperation }
-                .onEach { onResize(it) }
+                .drop(1)
+                .onEach { currentOnResize(it) }
                 .launchIn(this)
             snapshotFlow { resizingState.finalResizeOperation }
-                .onEach { onResize(it) }
+                .drop(1)
+                .onEach { currentOnResize(it) }
                 .launchIn(this)
         }
     }
@@ -1086,7 +1104,11 @@ private fun LazyGridItemScope.TileGridCell(
 
                 // Launching the animation in a separate scope to avoid cancelling ongoing
                 // animations
-                scope.launch { resizingState.updateCurrentValue(it.isIcon) }
+                scope.launch {
+                    // A tile that was let go may still be on its way to the other size
+                    resizingState.awaitSettled()
+                    anchorsData?.let { data -> resizingState.updateCurrentValue(data.isIcon) }
+                }
             }
         }
     }
@@ -1126,6 +1148,10 @@ private fun LazyGridItemScope.TileGridCell(
         selectionState.unSelect()
         onRemoveTile(cell.tile.tileSpec)
     }
+    val classicStyle = rememberQSPanelStyle()
+    val cardShapeKey = rememberQSCardTileIconShapeKey()
+        ?.takeIf { !classicStyle && it !in QSTileIconShapes.NO_BACKGROUND_KEYS }
+    val shapeBorderAlpha by animateFloatAsState(if (tileState == TileState.Selected) 1f else 0f)
     InteractiveTileContainer(
         tileState = tileState,
         resizingState = resizingState,
@@ -1143,7 +1169,11 @@ private fun LazyGridItemScope.TileGridCell(
             }
         },
         contentDescription = decorationClickLabel,
-        iconOnly = cell.isIcon
+        iconOnly = cell.isIcon,
+        borderScale = {
+            // Small tiles with a shape draw the border around that shape on their own
+            if (classicStyle || cardShapeKey != null) resizingState.progress() else 1f
+        },
     ) {
         val placeableColor = MaterialTheme.colorScheme.primary.copy(alpha = .4f)
         val backgroundColor by
@@ -1169,10 +1199,17 @@ private fun LazyGridItemScope.TileGridCell(
 
         val toggleSelectionLabel = stringResource(R.string.accessibility_qs_edit_toggle_selection)
         val placeTileLabel = stringResource(R.string.accessibility_qs_edit_place_tile_action)
-        val classicStyle = rememberQSPanelStyle()
         val tileSurface =
             if (classicStyle) Modifier
-            else Modifier.tileBackground({ backgroundColor }, iconOnly = cell.isIcon)
+            else if (cardShapeKey != null) {
+                Modifier.shapedTileBackground(
+                    shapeKey = cardShapeKey,
+                    color = { backgroundColor },
+                    borderColor = MaterialTheme.colorScheme.primary,
+                    borderAlpha = { shapeBorderAlpha },
+                    state = resizingState,
+                )
+            } else Modifier.tileBackground({ backgroundColor }, iconOnly = cell.isIcon)
         Box(
             Modifier.fillMaxSize()
                 .clearAndSetSemantics {
@@ -1224,12 +1261,14 @@ private fun LazyGridItemScope.TileGridCell(
                 .thenIf(isSelectable) { selectableModifier }
         ) {
             if (classicStyle) {
-                ClassicTileContent(
-                    label = cell.tile.label.text,
-                    iconProvider = { cell.tile.icon },
+                ClassicEditTile(
+                    tile = cell.tile,
+                    tileState = tileState,
+                    state = resizingState,
                     iconShapeKey = rememberQSTileIconShapeKey(),
                     colors = colors.copy(background = backgroundColor),
                     labelHide = rememberQSTileLabelHide(),
+                    borderAlpha = { shapeBorderAlpha },
                 )
             } else {
                 EditTile(
@@ -1495,6 +1534,162 @@ private fun MeasureScope.iconHorizontalCenter(containerSize: Int): Float {
         CommonTileDefaults.TileStartPadding.toPx()
 }
 
+/** The width of the tile while it is small, which is where its icon stays during a resize. */
+private fun ResizingState.smallWidth(currentWidth: Float, progress: Float): Float =
+    if (progress == 0f) currentWidth else bounds.first ?: currentWidth
+
+/**
+ * Background of a card style tile with a shape of its own. The shape is never stretched: it fades
+ * into the background of the large tile while the tile is being resized.
+ */
+@Composable
+private fun Modifier.shapedTileBackground(
+    shapeKey: String,
+    color: () -> Color,
+    borderColor: Color,
+    borderAlpha: () -> Float,
+    state: ResizingState,
+): Modifier {
+    val shape = remember(shapeKey) { QSTileIconShapes.shapeForKey(shapeKey) }
+    val largeShape = editTileShape(rememberTileShapeMode())
+    return graphicsLayer {
+            clip = state.progress() > 0f
+            this.shape = largeShape
+        }
+        .drawBehind {
+            val progress = state.progress().coerceIn(0f, 1f)
+            if (progress > 0f) drawRect(color(), alpha = progress)
+            if (progress < 1f) {
+                val smallWidth = state.smallWidth(size.width, progress)
+                val side = minOf(smallWidth, size.height)
+                val start = (smallWidth - side) / 2f
+                val left =
+                    if (layoutDirection == LayoutDirection.Rtl) size.width - start - side else start
+                translate(left, (size.height - side) / 2f) {
+                    drawOutline(
+                        shape.createOutline(Size(side, side), layoutDirection, this),
+                        color(),
+                        alpha = 1f - progress,
+                    )
+                    drawShapeBorder(shape, side, borderColor, borderAlpha() * (1f - progress))
+                }
+            }
+        }
+}
+
+private fun DrawScope.drawShapeBorder(shape: Shape, side: Float, color: Color, alpha: Float) {
+    if (alpha <= 0f) return
+    val width = SelectedTileBorderWidth.toPx()
+    val inner = Size(side - width, side - width)
+    translate(width / 2f, width / 2f) {
+        drawOutline(
+            shape.createOutline(inner, layoutDirection, this),
+            color,
+            alpha = alpha,
+            style = Stroke(width),
+        )
+    }
+}
+
+/**
+ * Tile of the classic style. The icon keeps its shape and only moves to the start of the tile while
+ * the tile grows, and the label moves from below the icon to its side.
+ */
+@Composable
+private fun ClassicEditTile(
+    tile: EditTileViewModel,
+    tileState: TileState,
+    state: ResizingState,
+    iconShapeKey: String,
+    colors: TileColors,
+    labelHide: Boolean,
+    borderAlpha: () -> Float,
+) {
+    val containerAlpha by animateFloatAsState(if (tileState == TileState.GreyedOut) .4f else 1f)
+    val borderColor = MaterialTheme.colorScheme.primary
+    val largeColor = classicLargeTileColor()
+    val isLarge by remember(state) { derivedStateOf { state.progress() > .5f } }
+    val iconColors =
+        if (isLarge && tileState != TileState.Placeable) {
+            colors.copy(background = colors.iconBackground)
+        } else {
+            colors
+        }
+    val iconSize = classicTileIconBoxSize(labelHide)
+    val largeIconSize = classicLargeTileIconBoxSize(labelHide)
+    val borderShape = remember(iconShapeKey) {
+        QSTileIconShapes.shapeForKey(
+            if (iconShapeKey in QSTileIconShapes.NO_BACKGROUND_KEYS) "rounded_rect"
+            else iconShapeKey
+        )
+    }
+    Layout(
+        modifier =
+            Modifier.fillMaxSize()
+                .graphicsLayer { this.alpha = containerAlpha }
+                .drawBehind {
+                    drawRoundRect(
+                        largeColor,
+                        cornerRadius = CornerRadius(InactiveCornerRadius.toPx()),
+                        alpha = state.progress().coerceIn(0f, 1f),
+                    )
+                }
+                .clipToBounds(),
+        content = {
+            Box(
+                Modifier.drawWithContent {
+                        drawContent()
+                        drawShapeBorder(borderShape, size.width, borderColor, borderAlpha())
+                    }
+                    .tileIconShape(iconShapeKey, iconColors)
+            ) {
+                SmallTileContent(
+                    iconProvider = { tile.icon },
+                    color = tileIconShapeContentColor(iconShapeKey, colors),
+                    animateToEnd = true,
+                    size = { iconSize * 0.5f },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            Box(Modifier.graphicsLayer { this.alpha = 1f - state.progress().coerceIn(0f, 1f) }) {
+                if (!labelHide) ClassicTileLabel(tile.label.text)
+            }
+            LargeTileLabels(
+                label = tile.label.text,
+                secondaryLabel = tile.appName?.text,
+                colors = colors,
+                modifier = Modifier.graphicsLayer { this.alpha = state.progress().coerceIn(0f, 1f) },
+            )
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val progress = state.progress().coerceIn(0f, 1f)
+        val smallWidth = state.smallWidth(width.toFloat(), progress).roundToInt()
+        val largeWidth = maxOf(state.bounds.second?.roundToInt() ?: width, width)
+
+        val smallSide = minOf(iconSize.roundToPx(), smallWidth)
+        val side = lerp(smallSide, largeIconSize.roundToPx(), progress)
+        val icon = measurables[0].measure(Constraints.fixed(side, side))
+        val below = measurables[1].measure(Constraints(maxWidth = smallWidth))
+        val largeStart = CommonTileDefaults.TileStartPadding.roundToPx()
+        val gap = ClassicLargeTileGap.roundToPx()
+        val labelsWidth =
+            largeWidth - largeStart - largeIconSize.roundToPx() - gap -
+                CommonTileDefaults.TileEndPadding.roundToPx()
+        val beside =
+            measurables[2].measure(Constraints.fixed(labelsWidth.coerceAtLeast(0), height))
+
+        val smallTop = ((height - smallSide - below.height) / 2).coerceAtLeast(0)
+        layout(width, height) {
+            val x = lerp((smallWidth - smallSide) / 2, largeStart, progress)
+            icon.placeRelative(x, lerp(smallTop, (height - side) / 2, progress))
+            below.placeRelative((smallWidth - below.width) / 2, smallTop + smallSide)
+            beside.placeRelative(x + side + gap, 0)
+        }
+    }
+}
+
 @Composable
 private fun editTileShape(shapeMode: Int): RoundedCornerShape {
     val radius = when (shapeMode) {
@@ -1514,7 +1709,20 @@ private fun Modifier.tileBackground(
 ): Modifier {
     val panelStyle = rememberQSPanelStyle()
     val shapeMode = rememberTileShapeMode()
-    return if (panelStyle || (shapeMode == 4 && iconOnly)) {
+    val shapeKey =
+        if (panelStyle) rememberQSTileIconShapeKey() else rememberQSCardTileIconShapeKey()
+    val cardShape = shapeKey
+        ?.takeIf { iconOnly && it !in QSTileIconShapes.NO_BACKGROUND_KEYS }
+        ?.let { key -> remember(key) { QSTileIconShapes.shapeForKey(key) } }
+    return if (cardShape != null) {
+        drawBehind {
+            val side = size.minDimension
+            val outline = cardShape.createOutline(Size(side, side), layoutDirection, this)
+            translate((size.width - side) / 2f, (size.height - side) / 2f) {
+                drawOutline(outline, color())
+            }
+        }
+    } else if (panelStyle || (shapeMode == 4 && iconOnly)) {
         // Draw a centered circle that fits the tile's min dimension
         drawBehind {
             val border = 0f

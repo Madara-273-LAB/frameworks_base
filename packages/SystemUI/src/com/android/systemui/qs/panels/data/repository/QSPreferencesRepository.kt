@@ -54,6 +54,7 @@ constructor(
     private val userFileManager: UserFileManager,
     private val userRepository: UserRepository,
     private val defaultLargeTilesRepository: DefaultLargeTilesRepository,
+    private val largeTileSpanRepository: LargeTileSpanRepository,
     @Background private val backgroundDispatcher: CoroutineDispatcher,
     @PanelsLog private val logBuffer: LogBuffer,
     broadcastDispatcher: BroadcastDispatcher,
@@ -72,10 +73,15 @@ constructor(
 
     /** Set of [TileSpec] to display as large tiles for the current user. */
     val largeTilesSpecs: Flow<Set<TileSpec>> =
-        combine(backupRestorationEvents, userRepository.selectedUserInfo, ::Pair)
-            .flatMapLatest { (_, userInfo) ->
+        combine(
+                backupRestorationEvents,
+                userRepository.selectedUserInfo,
+                largeTileSpanRepository.classicStyle,
+                ::Triple,
+            )
+            .flatMapLatest { (_, userInfo, classic) ->
                 val prefs = getSharedPrefs(userInfo.id)
-                prefs.observe().emitOnStart().map { prefs.getLargeTilesSpecs() }
+                prefs.observe().emitOnStart().map { prefs.getLargeTilesSpecs(classic) }
             }
             .flowOn(backgroundDispatcher)
 
@@ -91,21 +97,26 @@ constructor(
             .flowOn(backgroundDispatcher)
 
     /** Sets for the current user the set of [TileSpec] to display as large tiles. */
-    fun writeLargeTileSpecs(specs: Set<TileSpec>) {
+    fun writeLargeTileSpecs(specs: Set<TileSpec>) = updateLargeTileSpecs { specs }
+
+    /** Add the set of [TileSpec] to the current large tiles. */
+    fun addLargeTileSpecs(specs: Set<TileSpec>) = updateLargeTileSpecs { it + specs }
+
+    /** Go back to the initial set of large tiles of the current panel style. */
+    fun resetLargeTileSpecs() =
+        writeLargeTileSpecs(defaultLargeTiles(largeTileSpanRepository.currentClassicStyle))
+
+    /** Works on the stored set, as [largeTilesSpecs] lags behind quick successive changes. */
+    private fun updateLargeTileSpecs(change: (Set<TileSpec>) -> Set<TileSpec>) {
+        val classic = largeTileSpanRepository.currentClassicStyle
         with(getSharedPrefs(userRepository.getSelectedUserInfo().id)) {
-            writeLargeTileSpecs(specs)
-            setLargeTilesDefault(false)
+            writeLargeTileSpecs(change(getLargeTilesSpecs(classic)), classic)
+            if (!classic) setLargeTilesDefault(false)
         }
     }
 
     /** Remove the set of [TileSpec] from the current large tiles. */
-    fun removeLargeTileSpecs(specs: Set<TileSpec>) {
-        with(getSharedPrefs(userRepository.getSelectedUserInfo().id)) {
-            val largeSpecs = getLargeTilesSpecs()
-            writeLargeTileSpecs(largeSpecs - specs)
-            setLargeTilesDefault(false)
-        }
-    }
+    fun removeLargeTileSpecs(specs: Set<TileSpec>) = updateLargeTileSpecs { it - specs }
 
     /** Sets the value for whether or not the edit icon tooltip was shown for the current user. */
     fun writeEditTooltipShown(value: Boolean) {
@@ -121,23 +132,30 @@ constructor(
             getSharedPrefs(userInfo.id)
                 .edit()
                 .remove(LARGE_TILES_SPECS_KEY)
+                .remove(CLASSIC_LARGE_TILES_SPECS_KEY)
                 .remove(LARGE_TILES_DEFAULT_KEY)
                 .apply()
         }
     }
 
-    private fun SharedPreferences.writeLargeTileSpecs(specs: Set<TileSpec>) {
-        edit().putStringSet(LARGE_TILES_SPECS_KEY, specs.map { it.spec }.toSet()).apply()
+    private fun SharedPreferences.writeLargeTileSpecs(
+        specs: Set<TileSpec>,
+        classic: Boolean = false,
+    ) {
+        edit().putStringSet(largeTilesKey(classic), specs.map { it.spec }.toSet()).apply()
     }
 
-    private fun SharedPreferences.getLargeTilesSpecs(): Set<TileSpec> {
-        return getStringSet(
-                LARGE_TILES_SPECS_KEY,
-                defaultLargeTilesRepository.defaultLargeTiles.map { it.spec }.toSet(),
-            )
-            ?.map { TileSpec.create(it) }
-            ?.toSet() ?: defaultLargeTilesRepository.defaultLargeTiles
+    private fun SharedPreferences.getLargeTilesSpecs(classic: Boolean): Set<TileSpec> {
+        return getStringSet(largeTilesKey(classic), null)?.map { TileSpec.create(it) }?.toSet()
+            ?: defaultLargeTiles(classic)
     }
+
+    private fun largeTilesKey(classic: Boolean) =
+        if (classic) CLASSIC_LARGE_TILES_SPECS_KEY else LARGE_TILES_SPECS_KEY
+
+    /** All tiles of the classic style are small until the user resizes them. */
+    private fun defaultLargeTiles(classic: Boolean): Set<TileSpec> =
+        if (classic) emptySet() else defaultLargeTilesRepository.defaultLargeTiles
 
     /**
      * Sets the initial set of large tiles. One of the following cases will happen:
@@ -197,6 +215,7 @@ constructor(
     companion object {
         private const val TAG = "QSPreferencesRepository"
         private const val LARGE_TILES_SPECS_KEY = "large_tiles_specs"
+        private const val CLASSIC_LARGE_TILES_SPECS_KEY = "classic_large_tiles_specs"
         private const val LARGE_TILES_DEFAULT_KEY = "large_tiles_default"
         private const val EDIT_TOOLTIP_SHOWN_KEY = "edit_tooltip_shown"
         const val FILE_NAME = "quick_settings_prefs"
