@@ -137,6 +137,7 @@ fun Slider(
             enabled = isEnabled,
         )
     },
+    onAccessibilityValueChanged: ((Float) -> Unit)? = null,
 ) {
     require(stepDistance >= 0f) { "stepDistance must not be negative" }
     val sliderState = rememberSliderState(value = value, valueRange = valueRange)
@@ -203,7 +204,7 @@ fun Slider(
             accessibilityParams,
             debouncedValue,
             valueRange,
-            valueChange,
+            onAccessibilityValueChanged ?: valueChange,
             isEnabled,
             stepDistance,
         )
@@ -255,6 +256,7 @@ private fun createSemantics(
             disabled()
         }
         setProgress { targetValue ->
+            if (!isEnabled) return@setProgress false
             val targetDirection =
                 when {
                     targetValue > value -> 1f

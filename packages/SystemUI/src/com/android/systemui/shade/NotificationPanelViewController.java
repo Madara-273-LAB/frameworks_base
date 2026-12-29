@@ -1740,10 +1740,16 @@ public final class NotificationPanelViewController implements
     }
 
     @Override
-    public void startInputFocusTransfer(MotionEvent event) {
-        if (mCommandQueue.panelsEnabled() && isFullyCollapsed()) {
-            mQsController.prepareLegacySplitShade(event);
+    public void prepareStatusBarSwipe(MotionEvent event) {
+        if (mCommandQueue.panelsEnabled() && isFullyCollapsed()
+                && mQsController.getSplitShadeEnabledLegacy()) {
+            mQsController.prepareLegacySplitShade(mQsController.isOpenQsEvent(event));
         }
+    }
+
+    @Override
+    public void startInputFocusTransfer(MotionEvent event) {
+        prepareStatusBarSwipe(event);
         startInputFocusTransfer();
     }
 
@@ -4059,6 +4065,7 @@ public final class NotificationPanelViewController implements
         mQsController.updateExpansionEnabledAmbient();
 
         if (state == STATE_OPEN && mCurrentPanelState != state) {
+            mQsController.finishLegacySplitShadeOpening();
             mQsController.setExpandImmediate(false);
             mView.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
         }
@@ -4102,6 +4109,7 @@ public final class NotificationPanelViewController implements
     /** Handles MotionEvents for the Shade. */
     public final class TouchHandler implements View.OnTouchListener, Gefingerpoken {
         private long mLastTouchDownTime = -1L;
+        private boolean mSwitchedShadePanel;
 
         /**
          * With the shade and lockscreen being separated in the view hierarchy, touch handling now
@@ -4127,6 +4135,9 @@ public final class NotificationPanelViewController implements
                 return false;
             }
             initDownStates(event);
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                mSwitchedShadePanel = false;
+            }
             // Do not let touches go to shade or QS if the bouncer is visible,
             // but still let user swipe down to expand the panel, dismissing the bouncer.
             if (mCentralSurfaces.isBouncerShowing()) {
@@ -4154,6 +4165,15 @@ public final class NotificationPanelViewController implements
                 debugLog("onQsIntercept true");
                 mShadeLog.v("NotificationPanelViewController MotionEvent intercepted: "
                         + "QsIntercept");
+                return true;
+            }
+
+            if (event.getActionMasked() == MotionEvent.ACTION_MOVE && !mCollapsedOnDown
+                    && !isTracking() && isFullyExpanded() && event.getPointerCount() == 1
+                    && !mTouchDisabled && !mInstantExpanding && !mMotionAborted
+                    && mQsController.switchShadePanel(mDownY, event.getX() - mDownX,
+                            event.getY() - mDownY)) {
+                mSwitchedShadePanel = true;
                 return true;
             }
 
@@ -4292,6 +4312,11 @@ public final class NotificationPanelViewController implements
          */
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                mSwitchedShadePanel = false;
+            } else if (mSwitchedShadePanel) {
+                return true;
+            }
             if (!mUseExternalTouch) {
                 if (isLockedShadeHomeGestureEvent(event)) {
                     mShadeLog.d("onTouch: down motion event in home gesture area");

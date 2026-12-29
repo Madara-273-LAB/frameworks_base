@@ -16,6 +16,7 @@
 
 package com.android.systemui.volume.dialog.sliders.ui
 
+import android.database.ContentObserver
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
@@ -28,9 +29,12 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,16 +93,32 @@ constructor(
 }
 
 @Composable
-private fun rememberVolumeHapticsEnabled(): Boolean {
+internal fun rememberVolumeHapticsEnabled(): Boolean {
     val context = LocalContext.current
-    return remember {
+    val resolver = context.contentResolver
+    val key = Settings.Secure.VOLUME_DIALOG_HAPTIC_FEEDBACK
+    fun read() =
         Settings.Secure.getIntForUser(
-            context.contentResolver,
-            Settings.Secure.VOLUME_DIALOG_HAPTIC_FEEDBACK,
+            resolver,
+            key,
             1,
             UserHandle.USER_CURRENT,
         ) != 0
+
+    var enabled by remember(resolver) { mutableStateOf(read()) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                context.mainExecutor.execute { enabled = read() }
+            }
+        }
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(key), false, observer, UserHandle.USER_ALL,
+        )
+        enabled = read()
+        onDispose { resolver.unregisterContentObserver(observer) }
     }
+    return enabled
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)

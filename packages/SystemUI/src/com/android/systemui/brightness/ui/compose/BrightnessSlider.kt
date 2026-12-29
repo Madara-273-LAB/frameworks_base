@@ -112,8 +112,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
-import com.android.compose.PlatformSlider
-import com.android.compose.PlatformSliderDefaults
 import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.sliderPercentage
 import com.android.compose.modifiers.thenIf
@@ -173,7 +171,6 @@ fun BrightnessSlider(
     val view = LocalView.current
 
     var hapticsEnabled by remember { mutableStateOf(readEnableHaptics(cr)) }
-    var useAxStyle by remember { mutableStateOf(readUseAxStyle(cr)) }
     var showAutoBrightness by remember { mutableStateOf(readShowAutoBrightness(cr)) }
 
     val shapeMode = rememberSliderShapeMode()
@@ -223,7 +220,6 @@ fun BrightnessSlider(
             override fun onChange(selfChange: Boolean) {
                 context.mainExecutor.execute {
                     hapticsEnabled = readEnableHaptics(cr)
-                    useAxStyle = readUseAxStyle(cr)
                     showAutoBrightness = readShowAutoBrightness(cr)
                 }
             }
@@ -235,11 +231,6 @@ fun BrightnessSlider(
         )
 
         cr.registerContentObserver(
-            Settings.System.getUriFor(Settings.System.QS_BRIGHTNESS_SLIDER_STYLE),
-            false, observer, UserHandle.USER_ALL
-        )
-
-        cr.registerContentObserver(
             LineageSettings.Secure.getUriFor(LineageSettings.Secure.QS_SHOW_AUTO_BRIGHTNESS),
             false, observer, UserHandle.USER_ALL
         )
@@ -247,149 +238,6 @@ fun BrightnessSlider(
         onDispose {
             cr.unregisterContentObserver(observer)
         }
-    }
-
-    if (useAxStyle) {
-        val iconRes by
-            remember(gammaValue, valueRange) {
-                derivedStateOf {
-                    val percentage =
-                        (value - valueRange.first) * 100f / (valueRange.last - valueRange.first)
-                    iconResProvider(percentage)
-                }
-            }
-        val axIconRes = if (autoMode) R.drawable.ic_qs_brightness_auto_on else iconRes
-        val axIconSize = 56.dp
-        val iconTapScope = rememberCoroutineScope()
-        val axTrackColor = brightnessGradient?.brush?.let { null } ?: CustomColorScheme.current.qsTileColor
-        val sliderColors = PlatformSliderDefaults.defaultPlatformSliderColors().copy(
-            trackColor = axTrackColor ?: CustomColorScheme.current.qsTileColor,
-        )
-
-        val axActiveFraction by
-            animateFloatAsState(
-                targetValue = (value - valueRange.first).toFloat() /
-                        (valueRange.last - valueRange.first),
-                animationSpec = BrightnessSliderFractionSpringSpec,
-                label = "AxActiveFraction",
-            )
-        val axIconTransition = updateTransition(targetState = axIconRes, label = "AxIconTransition")
-        val axIconScale by axIconTransition.animateFloat(
-            transitionSpec = { IconSwapScaleSpec },
-            label = "AxIconScale",
-        ) { targetIcon -> if (targetIcon == axIconRes) 1f else 0.85f }
-
-        Box(modifier = modifier) {
-            PlatformSlider(
-                value = animatedValue,
-                onValueChange = {
-                    if (enabled && !overriddenByAppState) {
-                        value = it.toInt()
-                        if (hapticsEnabled) {
-                            performStepHaptic(value)
-                        }
-                        onDrag(value)
-                    }
-                },
-                onValueChangeFinished = {
-                    if (enabled && !overriddenByAppState) {
-                        onStop(value)
-                    }
-                },
-                valueRange = floatValueRange,
-                enabled = enabled,
-                interactionSource = interactionSource,
-                colors = sliderColors,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(axIconSize)
-                    .sysuiResTag("slider")
-                    .semantics(mergeDescendants = true) {
-                        this.text = AnnotatedString(contentDescription)
-                    }
-                    .sliderPercentage {
-                        (value - valueRange.first).toFloat() / (valueRange.last - valueRange.first)
-                    }
-                    .then(
-                        if (brightnessGradient != null) {
-                            // Draw gradient over the active portion of the AX style track
-                            Modifier.drawWithContent {
-                                drawContent()
-                                val activeEnd = (size.width * axActiveFraction).coerceAtLeast(0f)
-                                if (activeEnd > 0f) {
-                                    val cornerRadius = CornerRadius(28.dp.toPx())
-                                    val clipPath = Path().apply {
-                                        addRoundRect(
-                                            RoundRect(
-                                                left = 0f,
-                                                top = 0f,
-                                                right = activeEnd.coerceAtMost(size.width),
-                                                bottom = size.height,
-                                                radiusX = cornerRadius.x,
-                                                radiusY = cornerRadius.y,
-                                            )
-                                        )
-                                    }
-                                    clipPath(clipPath) {
-                                        drawRect(
-                                            brush = brightnessGradient.brush,
-                                            topLeft = Offset.Zero,
-                                            size = Size(activeEnd.coerceAtMost(size.width), size.height)
-                                        )
-                                    }
-                                }
-                            }
-                        } else Modifier
-                    )
-                    .thenIf(isRestricted) {
-                        Modifier.clickable {
-                            if (restriction is PolicyRestriction.Restricted) {
-                                onRestrictedClick(restriction)
-                            }
-                        }
-                    },
-                icon = { _ ->
-                    Icon(
-                        painter = painterResource(axIconRes),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .graphicsLayer(scaleX = axIconScale, scaleY = axIconScale),
-                    )
-                },
-            )
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(axIconSize)
-                    .clip(CircleShape)
-                    .then(
-                        if (brightnessGradient != null) {
-                            // Draw gradient brush over the thumb circle
-                            Modifier.drawWithContent {
-                                drawContent()
-                                drawRect(brush = brightnessGradient.brush)
-                            }
-                        } else Modifier
-                    )
-                    .pointerInput(Unit) {
-                        detectTapGestures {
-                            iconTapScope.launch { onIconClick() }
-                        }
-                    }
-            )
-        }
-
-        val currentShowToast by rememberUpdatedState(showToast)
-        LaunchedEffect(interactionSource, overriddenByAppState) {
-            interactionSource.interactions.collect { interaction ->
-                if (interaction is DragInteraction.Start && overriddenByAppState) {
-                    currentShowToast()
-                }
-            }
-        }
-        return
     }
 
     val colors = colors(brightnessGradient)
@@ -670,7 +518,7 @@ fun rememberSliderShapeMode(): Int {
     return shapeMode
 }
 
-private data class BrightnessGradient(
+internal data class BrightnessGradient(
     val brush: Brush,
 )
 
@@ -800,7 +648,7 @@ private fun rememberGradientCustomColors(): Pair<Color, Color> {
 }
 
 @Composable
-private fun brightnessSliderGradient(): BrightnessGradient? {
+internal fun brightnessSliderGradient(vertical: Boolean = false): BrightnessGradient? {
     if (!rememberSliderGradient()) return null
 
     val mode = rememberGradientColorMode()
@@ -815,7 +663,8 @@ private fun brightnessSliderGradient(): BrightnessGradient? {
     }
 
     return BrightnessGradient(
-        brush = Brush.horizontalGradient(colors)
+        brush = if (vertical) Brush.verticalGradient(colors.asReversed())
+            else Brush.horizontalGradient(colors)
     )
 }
 
@@ -844,16 +693,6 @@ private fun readEnableHaptics(cr: ContentResolver): Boolean =
         Settings.System.getIntForUser(
             cr, Settings.System.QS_BRIGHTNESS_SLIDER_HAPTIC,
             1, UserHandle.USER_CURRENT
-        ) != 0
-    } catch (_: Throwable) {
-        false
-    }
-
-private fun readUseAxStyle(cr: ContentResolver): Boolean =
-    try {
-        Settings.System.getIntForUser(
-            cr, Settings.System.QS_BRIGHTNESS_SLIDER_STYLE,
-            0, UserHandle.USER_CURRENT
         ) != 0
     } catch (_: Throwable) {
         false

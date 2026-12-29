@@ -33,7 +33,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.indication
@@ -76,7 +75,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -145,18 +143,25 @@ fun TileLazyGrid(
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    columnSpacing: Dp = CommonTileDefaults.TileArrangementPadding,
+    rowSpacing: Dp = CommonTileDefaults.TileArrangementPadding,
     content: LazyGridScope.() -> Unit,
 ) {
     LazyVerticalGrid(
         state = state,
         columns = columns,
-        verticalArrangement = spacedBy(CommonTileDefaults.TileArrangementPadding),
-        horizontalArrangement = spacedBy(CommonTileDefaults.TileArrangementPadding),
+        verticalArrangement = spacedBy(rowSpacing),
+        horizontalArrangement = spacedBy(columnSpacing),
         contentPadding = contentPadding,
         modifier = modifier,
         content = content,
     )
 }
+
+@Composable
+internal fun qsTileHeight(classicStyle: Boolean, labelHidden: Boolean): Dp =
+    if (classicStyle) rememberClassicTileIconSize() + (if (labelHidden) 0.dp else 16.dp)
+    else CommonTileDefaults.TileHeight
 
 private val TileViewModel.traceName
     get() = spec.toString().takeLast(Trace.MAX_SECTION_NAME_LEN)
@@ -235,7 +240,6 @@ fun ContentScope.Tile(
         val view = LocalView.current
         val hapticEnabled = rememberTileHaptic()
         val classicStyle = rememberQSPanelStyle()
-        val classicIconSize = rememberClassicTileIconSize()
 
         if (tile.spec.spec == "sound" && !iconOnly) {
             if (classicStyle) return@trace
@@ -246,11 +250,7 @@ fun ContentScope.Tile(
         val iconShapeKey = rememberQSTileIconShapeKey()
         val labelHide = classicStyle && rememberQSTileLabelHide()
         val tileHeight by animateDpAsState(
-            targetValue = when {
-                classicStyle && !labelHide -> classicIconSize + 16.dp
-                classicStyle -> classicIconSize
-                else -> CommonTileDefaults.TileHeight
-            },
+            targetValue = qsTileHeight(classicStyle, labelHide),
             label = "tileHeight",
         )
 
@@ -267,7 +267,6 @@ fun ContentScope.Tile(
             }
 
         val animatedColor by animateColorAsState(colors.background, label = "QSTileBackgroundColor")
-        val tileBorderColor by animateTileBorderColorAsState(colors.background, colors.label)
         val isDualTarget = uiState.handlesSecondaryClick
         val interactionSource =
             interactionSourceFromParent ?: remember { MutableInteractionSource() }
@@ -393,7 +392,6 @@ fun ContentScope.Tile(
                             .thenIf(!classicStyle) {
                                 Modifier
                                     .clip(CircleShape)
-                                    .qsTileBorder(tileBorderColor, CircleShape)
                                     .drawBehind {
                                         val brush = colors.iconBackgroundGradient
                                         if (brush != null) {
@@ -430,7 +428,6 @@ fun ContentScope.Tile(
                                 iconShapeKey = iconShapeKey,
                                 colors = colors,
                                 labelHide = labelHide,
-                                borderColor = tileBorderColor,
                                 modifier = Modifier.bounceScale {
                                     contentBounceable.iconBounceScale
                                 },
@@ -447,7 +444,7 @@ fun ContentScope.Tile(
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     classicStyle = classicStyle,
-                    modifier = contentRevealModifier.qsTileBorder(tileBorderColor, tileShape),
+                    modifier = contentRevealModifier,
                     colors = colors,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }
@@ -679,27 +676,6 @@ data class TileColors(
     val iconBackgroundGradient: Brush? = null,
     val outline: Color,
 )
-
-internal fun Modifier.qsTileBorder(color: Color, shape: Shape): Modifier =
-    border(width = 0.75.dp, color = color, shape = shape)
-
-@Composable
-internal fun animateTileBorderColorAsState(surface: Color, contentColor: Color): State<Color> {
-    val scheme = MaterialTheme.colorScheme
-    val referenceSurface = surface.compositeOver(scheme.surfaceContainerHigh)
-    val accent =
-        if (ColorUtils.calculateContrast(scheme.primary.toArgb(), referenceSurface.toArgb()) < 1.5) {
-            contentColor
-        } else {
-            scheme.primary
-        }
-
-    // Blend the outline over the rendered tile surface, including gradients and blur.
-    return animateColorAsState(
-        accent.copy(alpha = contentColor.alpha * 0.32f),
-        label = "QSTileBorderColor",
-    )
-}
 
 @Composable
 fun rememberAxTileStyle(): Boolean {

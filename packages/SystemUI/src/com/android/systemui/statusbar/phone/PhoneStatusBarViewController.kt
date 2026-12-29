@@ -409,6 +409,9 @@ private constructor(
 
             // Let ShadeViewController intercept touch events when flexiglass is disabled.
             if (!SceneContainerFlag.isEnabled) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    shadeViewController.prepareStatusBarSwipe(event)
+                }
                 return shadeViewController.handleExternalInterceptTouch(event)
             }
 

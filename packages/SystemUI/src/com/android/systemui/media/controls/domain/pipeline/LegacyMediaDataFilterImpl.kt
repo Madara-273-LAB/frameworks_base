@@ -159,6 +159,8 @@ constructor(
     /** Are there any media entries we should display? */
     fun hasAnyMedia() = userEntries.isNotEmpty()
 
+    fun getCurrentUserMediaEntries(): List<MediaData> = userEntries.values.toList()
+
     /** Add a listener for filtered [MediaData] changes */
     fun addListener(listener: MediaDataManager.Listener) = _listeners.add(listener)
 

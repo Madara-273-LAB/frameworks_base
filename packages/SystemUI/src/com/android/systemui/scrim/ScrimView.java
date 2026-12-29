@@ -458,7 +458,7 @@ public class ScrimView extends View {
         boolean singleQsTone = Settings.System.getIntForUser(resolver,
             Settings.System.SINGLE_QS_TONE_ENABLED, 0, UserHandle.USER_CURRENT) == 1;
         boolean splitShade = Settings.System.getIntForUser(resolver,
-            Settings.System.QS_SPLIT_SHADE, 0, UserHandle.USER_CURRENT) == 1;
+            Settings.System.QS_SPLIT_SHADE, 1, UserHandle.USER_CURRENT) != 0;
         return singleQsTone || splitShade;
     }
 

@@ -17,11 +17,11 @@
 package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import android.provider.Settings
+import android.os.UserHandle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
@@ -40,12 +41,16 @@ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModelFactoryProvider
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.flags.QSMaterialExpressiveTiles
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
+import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.panels.ui.compose.ButtonGroupGrid
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
+import com.android.systemui.qs.panels.ui.compose.LocalMatrixxPanel
+import com.android.systemui.qs.panels.ui.compose.MatrixxMediaRow
 import com.android.systemui.qs.panels.ui.compose.PaginatableGridLayout
 import com.android.systemui.qs.panels.ui.compose.TileListener
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberClassicTileRowSpacing
 import com.android.systemui.qs.panels.ui.compose.bounceableInfo
+import com.android.systemui.qs.panels.ui.compose.matrixxTileIndexAt
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
@@ -58,6 +63,33 @@ import com.android.systemui.qs.shared.ui.QuickSettings.Elements.toElementKey
 import com.android.systemui.res.R
 import javax.inject.Inject
 import kotlinx.coroutines.launch
+
+private object MatrixxMediaRowKey
+
+internal data class QsGridSpacing(val columns: Dp, val rows: Dp, val sidePadding: Dp)
+
+@Composable
+internal fun qsGridSpacing(classicStyle: Boolean): QsGridSpacing {
+    val useModifiedSpacing = rememberObservedSetting(
+        Settings.System.QS_USE_MODIFIED_TILE_SPACING,
+        false,
+    ) { context ->
+        Settings.System.getIntForUser(
+            context.contentResolver, Settings.System.QS_USE_MODIFIED_TILE_SPACING,
+            0, UserHandle.USER_CURRENT,
+        ) != 0
+    }
+    return if (!classicStyle && useModifiedSpacing) {
+        QsGridSpacing(CommonTileDefaults.TileColumnSpacing, CommonTileDefaults.TileRowSpacing, 10.dp)
+    } else {
+        QsGridSpacing(
+            dimensionResource(R.dimen.qs_tile_margin_horizontal),
+            if (classicStyle) rememberClassicTileRowSpacing()
+            else dimensionResource(R.dimen.qs_tile_margin_vertical),
+            0.dp,
+        )
+    }
+}
 
 @SysUISingleton
 class InfiniteGridLayout
@@ -87,11 +119,6 @@ constructor(
             rememberViewModel(traceName = "InfiniteGridLayout.TileGrid", key = context) {
                 textFeedbackContentViewModelFactory.create(context)
             }
-        
-        val useModifiedSpacing = remember {
-            Settings.System.getInt(context.contentResolver, Settings.System.QS_USE_MODIFIED_TILE_SPACING, 0) == 1
-        }
-
         val columns = viewModel.columnsWithMediaViewModel.columns
         val largeTilesSpan = viewModel.columnsWithMediaViewModel.largeSpan
         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
@@ -105,9 +132,10 @@ constructor(
         val scope = rememberCoroutineScope()
 
         val classicStyle = rememberQSPanelStyle()
-        val classicRowSpacing = if (classicStyle) rememberClassicTileRowSpacing() else dimensionResource(R.dimen.qs_tile_margin_vertical)
+        val spacing = qsGridSpacing(classicStyle)
+        val matrixxPanel = LocalMatrixxPanel.current
 
-        if (QSMaterialExpressiveTiles.isEnabled) {
+        if (QSMaterialExpressiveTiles.isEnabled && matrixxPanel == null) {
             ButtonGroupGrid(
                 sizedTiles = sizedTiles,
                 columns = columns,
@@ -133,27 +161,35 @@ constructor(
         } else {
             val bounceables =
                 remember(sizedTiles) { List(sizedTiles.size) { BounceableTileViewModel() } }
-            val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
+            // A full-width control row goes after the first row of saved tiles. It does not
+            // participate in tile layout, row count, order or pagination.
+            val controlsIndex = remember(matrixxPanel != null, sizedTiles, columns) {
+                if (matrixxPanel == null) -1
+                else splitInRowsSequence(sizedTiles, columns).firstOrNull()?.size ?: 0
+            }
+            val spans = remember(sizedTiles, controlsIndex, columns) {
+                sizedTiles.fastMap { it.width }.toMutableList().apply {
+                    if (controlsIndex >= 0) add(controlsIndex, columns)
+                }
+            }
             
             VerticalSpannedGrid(
                 columns = columns,
-                columnSpacing = if (useModifiedSpacing) {
-                    CommonTileDefaults.TileColumnSpacing
-                } else {
-                    dimensionResource(R.dimen.qs_tile_margin_horizontal)
-                },
-                rowSpacing = if (useModifiedSpacing) {
-                    CommonTileDefaults.TileRowSpacing
-                } else {
-                    classicRowSpacing
-                },
+                columnSpacing = spacing.columns,
+                rowSpacing = spacing.rows,
                 spans = spans,
-                keys = { sizedTiles[it].tile.spec },
-                modifier = modifier.then(
-                    if (useModifiedSpacing) Modifier.padding(horizontal = 10.dp) else Modifier
-                ),
+                keys = { index ->
+                    matrixxTileIndexAt(index, controlsIndex)?.let { sizedTiles[it].tile.spec }
+                        ?: MatrixxMediaRowKey
+                },
+                modifier = modifier.padding(horizontal = spacing.sidePadding),
             ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-                val it = sizedTiles[spanIndex]
+                val tileIndex = matrixxTileIndexAt(spanIndex, controlsIndex)
+                if (tileIndex == null) {
+                    MatrixxMediaRow(checkNotNull(matrixxPanel))
+                    return@VerticalSpannedGrid
+                }
+                val it = sizedTiles[tileIndex]
 
                 Element(it.tile.spec.toElementKey(), Modifier) {
                     Tile(
@@ -165,7 +201,7 @@ constructor(
                         bounceableInfo =
                             bounceables.bounceableInfo(
                                 it,
-                                index = spanIndex,
+                                index = tileIndex,
                                 column = column,
                                 columns = columns,
                                 isFirstInRow = isFirstInColumn,

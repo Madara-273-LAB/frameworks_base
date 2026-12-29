@@ -116,8 +116,10 @@ fun Modifier.dragAndDropTileList(
     gridState: LazyGridState,
     contentOffset: () -> Offset,
     dragAndDropState: DragAndDropState,
+    targetIndex: (Int) -> Int? = { it },
     onDrop: (TileSpec) -> Unit,
 ): Modifier {
+    val currentTargetIndex by rememberUpdatedState(targetIndex)
     val target =
         remember(dragAndDropState) {
             object : DragAndDropTarget {
@@ -145,7 +147,9 @@ fun Modifier.dragAndDropTileList(
                         }
 
                     targetItem?.let {
-                        dragAndDropState.onTargeting(it.index, insertAfter(it, relativeDragOffset))
+                        currentTargetIndex(it.index)?.let { index ->
+                            dragAndDropState.onTargeting(index, insertAfter(it, relativeDragOffset))
+                        }
                     }
                 }
 

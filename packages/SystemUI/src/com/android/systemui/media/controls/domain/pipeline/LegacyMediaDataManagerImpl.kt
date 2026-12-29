@@ -462,6 +462,9 @@ class LegacyMediaDataManagerImpl(
         mediaDataFilter.removeListener(listener)
     }
 
+    override fun getCurrentUserMediaEntries(): List<MediaData> =
+        mediaDataFilter.getCurrentUserMediaEntries()
+
     /** Add a listener for internal events. */
     private fun addInternalListener(listener: MediaDataManager.Listener) =
         internalListeners.add(listener)

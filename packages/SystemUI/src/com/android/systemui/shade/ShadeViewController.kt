@@ -73,6 +73,14 @@ interface ShadeViewController {
     fun fling(vel: Float, expand: Boolean, expandBecauseOfFalsing: Boolean)
 
     /**
+     * Chooses between notifications and quick settings for a swipe that starts on the status bar.
+     *
+     * Call this for every down event. The touch handler does not see the ones that start on the top
+     * edge or on a clickable icon.
+     */
+    fun prepareStatusBarSwipe(event: MotionEvent)
+
+    /**
      * Triggered when an input focus transfer gesture has started.
      *
      * Used to dispatch initial touch events before crossing the threshold to pull down the

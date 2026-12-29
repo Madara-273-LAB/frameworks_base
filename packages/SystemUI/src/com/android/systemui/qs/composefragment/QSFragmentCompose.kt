@@ -17,7 +17,12 @@
 package com.android.systemui.qs.composefragment
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.om.OverlayManager
 import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Canvas
@@ -25,8 +30,10 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.PatternMatcher
 import android.os.Trace
 import android.os.UserHandle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -115,6 +122,7 @@ import com.android.compose.modifiers.padding
 import com.android.compose.modifiers.thenIf
 import com.android.compose.theme.PlatformTheme
 import com.android.mechanics.GestureContext
+import com.android.settingslib.volume.domain.interactor.AudioVolumeInteractor
 import com.android.systemui.Dumpable
 import com.android.systemui.Flags
 import com.android.systemui.Flags.notificationShadeBlur
@@ -124,14 +132,17 @@ import com.android.systemui.compose.modifiers.sysUiResTagContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dump.DumpManager
+import com.android.systemui.graphics.ImageLoader
 import com.android.systemui.initOnBackPressedDispatcherOwner
 import com.android.systemui.keyboard.shortcut.ui.composable.InteractionsConfig
 import com.android.systemui.keyboard.shortcut.ui.composable.ProvideShortcutHelperIndication
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.setSnapshotBinding
 import com.android.systemui.log.table.TableLogBuffer
+import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.ui.controller.MediaViewLogger
 import com.android.systemui.media.controls.ui.view.MediaHost
+import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
@@ -153,8 +164,14 @@ import com.android.systemui.qs.footer.ui.compose.FooterActions
 import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTableLog
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.IosControlPanel
+import com.android.systemui.qs.panels.ui.compose.LocalMatrixxPanel
+import com.android.systemui.qs.panels.ui.compose.LocalQsMediaArtwork
+import com.android.systemui.qs.panels.ui.compose.MatrixxBottomBrightness
+import com.android.systemui.qs.panels.ui.compose.MatrixxPanel
+import com.android.systemui.qs.panels.ui.compose.QsMediaArtwork
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSetting
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
@@ -162,6 +179,7 @@ import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.shared.flag.ShadeWindowGoesAround
+import com.android.systemui.statusbar.StatusBarState
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.ConfigurationController.ConfigurationListener
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
@@ -204,8 +222,13 @@ constructor(
     private val mediaLogger: MediaViewLogger,
     @ShadeDisplayAware private val configurationController: ConfigurationController,
     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
+    private val audioVolumeInteractor: AudioVolumeInteractor,
+    private val mediaOutputDialogManager: MediaOutputDialogManager,
+    mediaDataManager: MediaDataManager,
+    imageLoader: ImageLoader,
 ) : LifecycleFragment(), QS, Dumpable {
 
+    private val qsMediaArtwork = QsMediaArtwork(mediaDataManager, imageLoader, backgroundDispatcher)
     private val scrollListener = MutableStateFlow<QS.ScrollListener?>(null)
     private val collapsedMediaVisibilityChangedListener =
         MutableStateFlow<(Consumer<Boolean>)?>(null)
@@ -253,7 +276,9 @@ constructor(
                     repeatOnLifecycle(Lifecycle.State.CREATED) {
                         initOnBackPressedDispatcherOwner(this@repeatWhenAttached.lifecycle)
                         setContent {
-                            this@QSFragmentCompose.Content(Modifier.sysUiResTagContainer())
+                            CompositionLocalProvider(LocalQsMediaArtwork provides qsMediaArtwork) {
+                                this@QSFragmentCompose.Content(Modifier.sysUiResTagContainer())
+                            }
                         }
                     }
                 }
@@ -889,14 +914,15 @@ constructor(
                         Spacer(
                             modifier = Modifier.height { qqsPadding + qsExtraPadding.roundToPx() }
                         )
-                        IosControlPanel(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
+                        val matrixxPanel = matrixxPanel(viewModel)
+                        if (matrixxPanel == null) {
+                            IosControlPanel(
+                                modifier = Modifier.fillMaxWidth().padding(
                                     horizontal = qsHorizontalMargin(),
                                     vertical = 4.dp,
                                 )
-                        )
+                            )
+                        }
                         val BrightnessSlider: @Composable () -> Unit = {
                             Element(Elements.BrightnessSlider, modifier = modifier) {
                                 BrightnessSlider(viewModel, layoutState)
@@ -956,17 +982,27 @@ constructor(
                                         end = qsHorizontalMargin(),
                                     )
                         ) {
-                            QuickSettingsLayout(
-                                brightness =
-                                    if (viewModel.isBrightnessSliderVisible) {
-                                        { BrightnessSlider() }
-                                    } else {
-                                        {}
-                                    },
-                                tiles = TileGrid,
-                                media = Media,
-                                mediaInRow = viewModel.qsMediaInRow,
-                            )
+                            if (matrixxPanel != null) {
+                                CompositionLocalProvider(LocalMatrixxPanel provides matrixxPanel) {
+                                    Column(verticalArrangement = spacedBy(10.dp)) {
+                                        TileGrid()
+                                        MatrixxBottomBrightness(matrixxPanel)
+                                        if (matrixxPanel.useStockMedia) Media()
+                                    }
+                                }
+                            } else {
+                                QuickSettingsLayout(
+                                    brightness =
+                                        if (viewModel.isBrightnessSliderVisible) {
+                                            { BrightnessSlider() }
+                                        } else {
+                                            {}
+                                        },
+                                    tiles = TileGrid,
+                                    media = Media,
+                                    mediaInRow = viewModel.qsMediaInRow,
+                                )
+                            }
                         }
                     }
                 }
@@ -1020,16 +1056,49 @@ constructor(
     }
 
     @Composable
+    private fun matrixxPanel(viewModel: QSFragmentComposeViewModel): MatrixxPanel? {
+        val configuration = LocalConfiguration.current
+        if (!viewModel.isInSplitShade || viewModel.statusBarState != StatusBarState.SHADE ||
+            configuration.smallestScreenWidthDp >= 600 ||
+            configuration.orientation != Configuration.ORIENTATION_PORTRAIT
+        ) return null
+        val settings = rememberQsBrightnessSettings()
+        val brightness = viewModel.containerViewModel.brightnessSliderViewModel.takeIf {
+            viewModel.isBrightnessSliderVisible && settings.showSlider != 0
+        }
+        val user = UserHandle.of(ActivityManager.getCurrentUser())
+        val useStockMedia = rememberStockQsMediaEnabled(user)
+        val compactMedia = rememberObservedSetting("qs_compact_media_player_mode", false) {
+            Settings.System.getIntForUser(
+                it.contentResolver, "qs_compact_media_player_mode", 0, user.identifier,
+            ) != 0
+        }
+        return MatrixxPanel(
+            brightness = brightness,
+            audio = audioVolumeInteractor,
+            mediaOutput = mediaOutputDialogManager,
+            brightnessAtTop = settings.sliderAtTop,
+            showAuto = settings.showAuto,
+            useStockMedia = useStockMedia,
+            compactMedia = compactMedia,
+            isMediaVisible = viewModel.isQsFullyExpanded &&
+                viewModel.isQsVisibleAndAnyShadeExpanded && !viewModel.isEditing,
+        )
+    }
+
+    @Composable
     private fun EditModeElement(modifier: Modifier = Modifier) {
         // No need for top padding, the Scaffold inside takes care of the correct insets
-        EditMode(
-            viewModel = viewModel.containerViewModel.editModeViewModel,
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = { QuickSettingsShade.Dimensions.Padding.roundToPx() })
-                    .padding(top = { viewModel.qqsHeaderHeight }),
-        )
+        CompositionLocalProvider(LocalMatrixxPanel provides matrixxPanel(viewModel)?.copy(isPreview = true)) {
+            EditMode(
+                viewModel = viewModel.containerViewModel.editModeViewModel,
+                modifier =
+                    modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = { QuickSettingsShade.Dimensions.Padding.roundToPx() })
+                        .padding(top = { viewModel.qqsHeaderHeight }),
+            )
+        }
     }
 
     private fun Modifier.collapseExpandSemanticAction(label: String): Modifier {
@@ -1658,12 +1727,37 @@ private fun AlwaysDarkMode(content: @Composable () -> Unit) {
 }
 
 @Composable
+private fun rememberStockQsMediaEnabled(user: UserHandle): Boolean {
+    val context = LocalContext.current
+    val overlays = remember(context) { context.getSystemService(OverlayManager::class.java) }
+    fun isEnabled(): Boolean =
+        overlays?.getOverlayInfo("com.android.system.qs.qsmedia", user)?.isEnabled == true
+
+    var enabled by remember(overlays, user) { mutableStateOf(isEnabled()) }
+    DisposableEffect(context, user) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                enabled = isEnabled()
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_OVERLAY_CHANGED).apply {
+            addDataScheme("package")
+            addDataSchemeSpecificPart(context.packageName, PatternMatcher.PATTERN_LITERAL)
+        }
+        context.registerReceiverAsUser(receiver, user, filter, null, null, Context.RECEIVER_NOT_EXPORTED)
+        enabled = isEnabled()
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return enabled
+}
+
+@Composable
 private fun rememberQsBrightnessSettings(): QsBrightnessSettings {
     val context = LocalContext.current
     val cr = remember { context.contentResolver }
 
     return produceState(
-        initialValue = QsBrightnessSettings(sliderAtTop = false, showSlider = 1),
+        initialValue = QsBrightnessSettings(sliderAtTop = false, showSlider = 1, showAuto = true),
         key1 = cr
     ) {
         val readSettings = suspend {
@@ -1685,6 +1779,10 @@ private fun rememberQsBrightnessSettings(): QsBrightnessSettings {
                 QsBrightnessSettings(
                     sliderAtTop = position == 0,
                     showSlider = showSliderValue,
+                    showAuto = LineageSettings.Secure.getIntForUser(
+                        cr, LineageSettings.Secure.QS_SHOW_AUTO_BRIGHTNESS,
+                        1, UserHandle.USER_CURRENT
+                    ) != 0,
                 )
             }
         }
@@ -1707,6 +1805,10 @@ private fun rememberQsBrightnessSettings(): QsBrightnessSettings {
             LineageSettings.Secure.getUriFor(LineageSettings.Secure.QS_SHOW_BRIGHTNESS_SLIDER),
             false, observer, UserHandle.USER_ALL
         )
+        cr.registerContentObserver(
+            LineageSettings.Secure.getUriFor(LineageSettings.Secure.QS_SHOW_AUTO_BRIGHTNESS),
+            false, observer, UserHandle.USER_ALL
+        )
 
         awaitDispose {
             cr.unregisterContentObserver(observer)
@@ -1717,4 +1819,5 @@ private fun rememberQsBrightnessSettings(): QsBrightnessSettings {
 private data class QsBrightnessSettings(
     val sliderAtTop: Boolean,
     val showSlider: Int,
+    val showAuto: Boolean,
 )

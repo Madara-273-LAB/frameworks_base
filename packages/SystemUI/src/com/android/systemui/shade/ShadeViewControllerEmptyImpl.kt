@@ -101,6 +101,8 @@ open class ShadeViewControllerEmptyImpl @Inject constructor() :
 
     override fun fling(vel: Float, expand: Boolean, expandBecauseOfFalsing: Boolean) {}
 
+    override fun prepareStatusBarSwipe(event: MotionEvent) {}
+
     override fun startInputFocusTransfer() {}
 
     override fun startInputFocusTransfer(event: MotionEvent) {}

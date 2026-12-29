@@ -16,6 +16,8 @@
 
 package com.android.systemui.brightness.domain.interactor
 
+import android.os.RemoteException
+import android.util.Log
 import com.android.settingslib.display.BrightnessUtils
 import com.android.systemui.brightness.data.repository.ScreenBrightnessRepository
 import com.android.systemui.brightness.shared.model.BrightnessLog
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
+import lineageos.hardware.LiveDisplayManager
 
 /**
  * Converts between [GammaBrightness] and [LinearBrightness].
@@ -78,6 +81,18 @@ constructor(
         screenBrightnessRepository.toggleBrightnessMode()
     }
 
+    /** A manual slider gesture takes over from the forced outdoor brightness mode. */
+    fun exitForcedOutdoorMode() {
+        val liveDisplay = LiveDisplayManager.getService() ?: return
+        try {
+            if (liveDisplay.mode == LiveDisplayManager.MODE_OUTDOOR) {
+                liveDisplay.setMode(LiveDisplayManager.MODE_OFF)
+            }
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Unable to exit LiveDisplay outdoor mode", e)
+        }
+    }
+
     /** Sets the brightness temporarily, while the user is changing it. */
     suspend fun setTemporaryBrightness(gammaBrightness: GammaBrightness) {
         screenBrightnessRepository.setTemporaryBrightness(
@@ -115,6 +130,7 @@ constructor(
     }
 
     private companion object {
+        const val TAG = "ScreenBrightnessInteractor"
         const val TABLE_COLUMN_BRIGHTNESS = "brightness"
         const val TABLE_PREFIX_GAMMA = "gamma"
     }

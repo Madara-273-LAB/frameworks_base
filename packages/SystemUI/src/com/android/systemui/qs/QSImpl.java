@@ -29,8 +29,9 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Rect;
-import android.provider.Settings;
 import android.os.Bundle;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
 import android.view.View;
@@ -762,8 +763,9 @@ public class QSImpl implements QS, CommandQueue.Callbacks, StatusBarStateControl
     }
 
     private float calculateAlphaProgress(float panelExpansionFraction) {
-        boolean isLegacySplitShade = android.provider.Settings.System.getInt(
-                getContext().getContentResolver(), Settings.System.QS_SPLIT_SHADE, 0) != 0;
+        boolean isLegacySplitShade = Settings.System.getIntForUser(
+                getContext().getContentResolver(), Settings.System.QS_SPLIT_SHADE, 1,
+                UserHandle.USER_CURRENT) != 0;
         if (mIsSmallScreen || isLegacySplitShade) {
             // Small screens or legacy split shade. QS alpha is not animated.
             return 1;

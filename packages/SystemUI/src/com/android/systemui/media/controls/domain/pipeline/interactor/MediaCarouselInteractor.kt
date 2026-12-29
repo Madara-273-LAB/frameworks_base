@@ -37,6 +37,7 @@ import com.android.systemui.media.controls.domain.pipeline.MediaDeviceManager
 import com.android.systemui.media.controls.domain.pipeline.MediaSessionBasedFilter
 import com.android.systemui.media.controls.domain.pipeline.MediaTimeoutListener
 import com.android.systemui.media.controls.domain.resume.MediaResumeListener
+import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.media.remedia.data.repository.MediaPipelineRepository
 import com.android.systemui.media.remedia.shared.flag.MediaControlsInComposeFlag
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -150,6 +151,9 @@ constructor(
     override fun removeListener(listener: MediaDataManager.Listener) {
         mediaDataFilter.removeListener(listener)
     }
+
+    override fun getCurrentUserMediaEntries(): List<MediaData> =
+        mediaPipelineRepository.currentUserEntries.value.values.toList()
 
     override fun setInactive(key: String, timedOut: Boolean, forceUpdate: Boolean) = unsupported
 

@@ -29,6 +29,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -85,6 +86,7 @@ constructor(
             }
 
         val pagerState = rememberPagerState(0) { pages.size }
+        val matrixxPanel = LocalMatrixxPanel.current
 
         LaunchedEffect(listening, pagerState) {
             snapshotFlow { listening() }
@@ -105,6 +107,9 @@ constructor(
         }
 
         Column(modifier) {
+            if (pages.isEmpty() && matrixxPanel != null) {
+                MatrixxMediaRow(matrixxPanel)
+            }
             val contentPaddingValue =
                 if (pages.size > 1) {
                     InterPageSpacing
@@ -139,13 +144,15 @@ constructor(
             ) {
                 val page = pages[it]
 
-                with(delegateGridLayout) {
-                    TileGrid(
-                        tiles = page,
-                        modifier = Modifier,
-                        listening = listening,
-                        enableRevealEffect = false,
-                    )
+                CompositionLocalProvider(LocalMatrixxPanel provides matrixxPanel.takeIf { _ -> it == 0 }) {
+                    with(delegateGridLayout) {
+                        TileGrid(
+                            tiles = page,
+                            modifier = Modifier,
+                            listening = listening,
+                            enableRevealEffect = false,
+                        )
+                    }
                 }
             }
             FooterBar(

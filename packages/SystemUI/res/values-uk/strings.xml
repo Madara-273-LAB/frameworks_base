@@ -357,6 +357,8 @@
     <string name="accessibility_quick_settings_less_time" msgid="9110364286464977870">"Менше часу."</string>
     <string name="accessibility_casting_turned_off" msgid="1387906158563374962">"Трансляцію екрана зупинено."</string>
     <string name="accessibility_brightness" msgid="5391187016177823721">"Яскравість дисплея"</string>
+    <string name="qs_matrixx_auto_brightness">Адаптивна яскравість</string>
+    <string name="qs_matrixx_no_media">Нічого не грає</string>
     <string name="accessibility_camera_in_use" msgid="1090160655874262911">"Використовується камера"</string>
     <string name="accessibility_microphone_in_use" msgid="1921058214238108340">"Використовується мікрофон"</string>
     <string name="accessibility_camera_and_microphone_in_use" msgid="1250516397875447442">"Використовуються камера й мікрофон"</string>

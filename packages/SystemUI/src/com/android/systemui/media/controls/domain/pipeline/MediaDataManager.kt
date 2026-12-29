@@ -31,6 +31,9 @@ interface MediaDataManager {
     /** Remove a listener for changes in this class */
     fun removeListener(listener: Listener) {}
 
+    /** Returns the media entries visible to the current user and their available profiles. */
+    fun getCurrentUserMediaEntries(): List<MediaData>
+
     /**
      * Called whenever the player has been paused or stopped for a while, or swiped from QQS. This
      * will make the player not active anymore, hiding it from QQS and Keyguard.

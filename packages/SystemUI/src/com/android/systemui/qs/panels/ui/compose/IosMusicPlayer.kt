@@ -18,10 +18,13 @@ package com.android.systemui.qs.panels.ui.compose
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.drawable.Icon as ArtworkIcon
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.util.Log
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -60,16 +63,22 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,12 +87,90 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
+import androidx.core.graphics.drawable.toBitmapOrNull
+import com.android.systemui.graphics.ImageLoader
+import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
+import com.android.systemui.media.controls.shared.model.MediaData
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
+import com.android.systemui.res.R
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+internal val LocalQsMediaArtwork = staticCompositionLocalOf<QsMediaArtwork?> { null }
+
+internal class QsMediaArtwork(
+    val mediaDataManager: MediaDataManager,
+    private val imageLoader: ImageLoader,
+    private val backgroundDispatcher: CoroutineDispatcher,
+) {
+    // Keep the most recent cover when the quick settings content leaves composition.
+    var retainedCover: Pair<QsMediaTrack, Bitmap>? = null
+
+    suspend fun loadCover(icon: ArtworkIcon, context: Context): Bitmap? =
+        withContext(backgroundDispatcher) {
+            try {
+                val drawable = imageLoader.loadDrawableSync(
+                    icon, context, maxWidth = MAX_COVER_SIZE, maxHeight = MAX_COVER_SIZE,
+                ) ?: return@withContext null
+                val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: MAX_COVER_SIZE
+                val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: MAX_COVER_SIZE
+                val scale = minOf(1f, MAX_COVER_SIZE.toFloat() / maxOf(width, height))
+                drawable.toBitmapOrNull(
+                    (width * scale).roundToInt().coerceAtLeast(1),
+                    (height * scale).roundToInt().coerceAtLeast(1),
+                )?.takeUnless { it.isRecycled }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Unable to load media artwork", e)
+                null
+            }
+        }
+
+    private companion object {
+        const val TAG = "QsMediaArtwork"
+        const val MAX_COVER_SIZE = 512
+    }
+}
+
+internal data class QsMediaTrack(
+    val session: MediaSession.Token,
+    val mediaId: String?,
+    val queueId: Long?,
+    val title: String?,
+    val artist: String?,
+    val album: String?,
+) {
+    fun sameTrack(other: QsMediaTrack): Boolean =
+        session == other.session &&
+            matchesKnownValue(mediaId, other.mediaId) &&
+            matchesKnownValue(queueId, other.queueId) &&
+            matchesKnownValue(title, other.title) &&
+            matchesKnownValue(artist, other.artist) &&
+            matchesKnownValue(album, other.album)
+
+    fun fillMissing(previous: QsMediaTrack?): QsMediaTrack {
+        if (previous == null || !sameTrack(previous)) return this
+        return copy(
+            mediaId = mediaId ?: previous.mediaId,
+            queueId = queueId ?: previous.queueId,
+            title = title ?: previous.title,
+            artist = artist ?: previous.artist,
+            album = album ?: previous.album,
+        )
+    }
+
+    private fun <T> matchesKnownValue(value: T?, other: T?): Boolean =
+        value == null || other == null || value == other
+}
 
 /** Data holder for the current media playback state. */
 private data class MediaState(
@@ -91,31 +178,43 @@ private data class MediaState(
     val artist: String? = null,
     val albumArt: Bitmap? = null,
     val isPlaying: Boolean = false,
+    val hasPlayback: Boolean = false,
+    val playbackActions: Long = 0L,
     val controller: MediaController? = null,
-)
+    val track: QsMediaTrack? = null,
+    val displayTitle: String? = null,
+    val notificationArtwork: ArtworkIcon? = null,
+    val displayIcon: Bitmap? = null,
+) {
+    val hasMedia: Boolean
+        get() = hasPlayback || title != null || albumArt != null ||
+            track?.mediaId != null || track?.queueId != null
+}
 
 @Composable
 fun IosMusicPlayer(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val sessionManager = remember {
+    val artwork = LocalQsMediaArtwork.current
+    val sessionManager = remember(context) {
         context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
     }
 
     var mediaState by remember { mutableStateOf(MediaState()) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(sessionManager, artwork) {
         var controllerCallback: MediaController.Callback? = null
         var currentController: MediaController? = null
 
         val logic = object {
             fun attachCallback(ctrl: MediaController?) {
-                if (currentController == ctrl) return
+                if (currentController?.sessionToken == ctrl?.sessionToken) return
                 controllerCallback?.let { cb -> currentController?.unregisterCallback(cb) }
                 currentController = ctrl
+                controllerCallback = null
                 if (ctrl == null) return
                 val cb = object : MediaController.Callback() {
                     override fun onMetadataChanged(metadata: MediaMetadata?) {
-                        refreshActiveSessions()
+                        if (currentController === ctrl) updateSession(ctrl, metadata)
                     }
                     override fun onPlaybackStateChanged(state: PlaybackState?) {
                         refreshActiveSessions()
@@ -128,18 +227,37 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
                 controllerCallback = cb
             }
 
+            fun refreshNotificationArtwork() {
+                val track = mediaState.track ?: return
+                if (mediaState.albumArt != null) return
+                mediaState = mediaState.copy(
+                    notificationArtwork = notificationArtwork(track, mediaState.displayTitle)
+                )
+            }
+
+            fun notificationArtwork(track: QsMediaTrack, displayTitle: String?): ArtworkIcon? =
+                artwork?.mediaDataManager?.getCurrentUserMediaEntries()?.firstOrNull { entry ->
+                    val song = entry.song?.toString()
+                    entry.token == track.session && entry.artwork != null &&
+                        (track.title == null || track.title == song ||
+                            (displayTitle != null && displayTitle == song)) &&
+                        (track.artist == null || entry.artist.isNullOrBlank() ||
+                            track.artist == entry.artist.toString())
+                }?.artwork
+
             fun refreshActiveSessions() {
                 val sessions = try {
                     sessionManager?.getActiveSessions(null) ?: emptyList()
                 } catch (_: Exception) { emptyList() }
 
-                val active = sessions.firstOrNull { ctrl ->
-                    ctrl.playbackState?.state == PlaybackState.STATE_PLAYING ||
-                        ctrl.playbackState?.state == PlaybackState.STATE_PAUSED ||
-                        ctrl.playbackState?.state == PlaybackState.STATE_FAST_FORWARDING ||
-                        ctrl.playbackState?.state == PlaybackState.STATE_REWINDING ||
-                        ctrl.playbackState?.state == PlaybackState.STATE_BUFFERING
-                } ?: sessions.firstOrNull()
+                val active = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+                    ?: sessions.firstOrNull { ctrl ->
+                        when (ctrl.playbackState?.state) {
+                            PlaybackState.STATE_PAUSED, PlaybackState.STATE_FAST_FORWARDING,
+                            PlaybackState.STATE_REWINDING, PlaybackState.STATE_BUFFERING -> true
+                            else -> false
+                        }
+                    } ?: sessions.firstOrNull()
 
                 attachCallback(active)
 
@@ -148,19 +266,60 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
                     return
                 }
 
-                val meta = active.metadata
-                mediaState = MediaState(
-                    title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE),
+                val controller = currentController ?: return
+                updateSession(controller, controller.metadata)
+            }
+
+            fun updateSession(active: MediaController, meta: MediaMetadata?) {
+                val playback = active.playbackState
+                val displayTitle = meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                    ?.takeUnless { it.isBlank() }
+                val track = QsMediaTrack(
+                    session = active.sessionToken,
+                    mediaId = meta?.getString(MediaMetadata.METADATA_KEY_MEDIA_ID),
+                    queueId = playback?.activeQueueItemId?.takeUnless {
+                        it == MediaSession.QueueItem.UNKNOWN_ID.toLong()
+                    },
+                    title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                        ?.takeUnless { it.isBlank() } ?: displayTitle,
                     artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                        ?.takeUnless { it.isBlank() }
                         ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
-                    albumArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                        ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART),
-                    isPlaying = active.playbackState?.state == PlaybackState.STATE_PLAYING,
+                    album = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM),
+                ).fillMissing(mediaState.track ?: artwork?.retainedCover?.first)
+                val embeddedCover = (meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART))?.takeUnless { it.isRecycled }
+                mediaState = MediaState(
+                    title = track.title,
+                    artist = track.artist,
+                    albumArt = embeddedCover,
+                    isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
+                    hasPlayback = playback?.let {
+                        it.isActive || (it.state == PlaybackState.STATE_PAUSED && it.position > 0)
+                    } ?: false,
+                    playbackActions = playback?.actions ?: 0L,
                     controller = active,
+                    track = track,
+                    displayTitle = displayTitle,
+                    notificationArtwork =
+                        if (embeddedCover == null) notificationArtwork(track, displayTitle) else null,
+                    displayIcon = meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                        ?.takeUnless { it.isRecycled },
                 )
             }
         }
 
+        val mediaListener = object : MediaDataManager.Listener {
+            override fun onMediaDataLoaded(
+                key: String, oldKey: String?, data: MediaData, immediately: Boolean,
+            ) {
+                if (data.token == mediaState.track?.session) logic.refreshNotificationArtwork()
+            }
+
+            override fun onMediaDataRemoved(key: String, userInitiated: Boolean) =
+                logic.refreshNotificationArtwork()
+        }
+        artwork?.mediaDataManager?.addListener(mediaListener)
         logic.refreshActiveSessions()
 
         val sessionListener = MediaSessionManager.OnActiveSessionsChangedListener {
@@ -171,6 +330,7 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
         } catch (_: Exception) {}
 
         onDispose {
+            artwork?.mediaDataManager?.removeListener(mediaListener)
             try {
                 sessionManager?.removeOnActiveSessionsChangedListener(sessionListener)
             } catch (_: Exception) {}
@@ -178,9 +338,159 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
         }
     }
 
-    val hasMedia = mediaState.title != null || mediaState.controller != null
+    val track = mediaState.track
+    val embeddedCover = mediaState.albumArt
+    val notificationIcon = mediaState.notificationArtwork.takeIf { embeddedCover == null }
+    var notificationCover by remember(track, notificationIcon) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(track, notificationIcon, artwork, context) {
+        if (artwork != null && notificationIcon != null) {
+            notificationCover = artwork.loadCover(notificationIcon, context)
+        }
+    }
+    val cover = embeddedCover ?: notificationCover
+    val retained = artwork?.retainedCover?.takeIf { track != null && track.sameTrack(it.first) }
+    if (artwork != null && cover != null && track != null &&
+        (retained?.first != track || retained?.second !== cover)
+    ) {
+        SideEffect { artwork.retainedCover = track to cover }
+    }
+    val playerState = mediaState.copy(albumArt = cover ?: retained?.second ?: mediaState.displayIcon)
+    val panel = LocalMatrixxPanel.current
+    if (panel != null) {
+        MatrixxMediaCard(playerState, panel, modifier)
+    } else {
+        IosMusicPlayerContent(mediaState = playerState, modifier = modifier)
+    }
+}
 
-    IosMusicPlayerContent(mediaState = mediaState, modifier = modifier)
+@Composable
+private fun MatrixxMediaCard(state: MediaState, panel: MatrixxPanel, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val controller = state.controller
+    val idle = !state.hasMedia
+    var isInViewport by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .onVisibilityChanged(minDurationMs = 100, minFractionVisible = 0.5f) {
+                isInViewport = it
+            }
+            .clip(RoundedCornerShape(24.dp)),
+    ) {
+        MatrixxMediaArtwork(
+            cover = state.albumArt,
+            idle = idle,
+            playing = state.isPlaying,
+            animate = panel.isMediaVisible && isInViewport && !panel.isPreview,
+            surface = CustomColorScheme.current.qsTileColor,
+            modifier = Modifier.matchParentSize(),
+        )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(bottom = if (idle) 16.dp else 4.dp),
+        ) {
+            FilledTonalIconButton(
+                modifier = Modifier.align(Alignment.End).padding(top = 2.dp, end = 2.dp),
+                enabled = !panel.isPreview,
+                onClick = {
+                    if (idle || controller == null) {
+                        panel.mediaOutput.createAndShowForSystemRouting()
+                    } else {
+                        panel.mediaOutput.createAndShow(
+                            packageName = controller.packageName,
+                            aboveStatusBar = false,
+                            token = controller.sessionToken,
+                        )
+                    }
+                },
+            ) {
+                Icon(
+                    Icons.Filled.Headset,
+                    stringResource(R.string.quick_settings_media_device_label),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .padding(horizontal = dimensionResource(R.dimen.qs_media_padding)),
+                verticalArrangement = Arrangement.Bottom,
+                horizontalAlignment = if (idle) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                Text(
+                    text = state.title ?: stringResource(
+                        if (idle) R.string.qs_matrixx_no_media else R.string.controls_media_title
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!panel.compactMedia && !state.artist.isNullOrBlank()) {
+                    Text(
+                        text = state.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (!idle) {
+                MatrixxTransportControls(state, enabled = !panel.isPreview)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatrixxTransportControls(state: MediaState, enabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val controls = state.controller?.transportControls
+    val actions = state.playbackActions
+    val playAction = if (state.isPlaying) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY
+    val skipColors = IconButtonDefaults.iconButtonColors(
+        contentColor = colors.onSurface,
+        disabledContentColor = colors.onSurface.copy(alpha = 0.38f),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = { controls?.skipToPrevious() },
+            enabled = enabled && actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
+            colors = skipColors,
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Filled.SkipPrevious, stringResource(R.string.controls_media_button_prev))
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            FilledIconButton(
+                onClick = {
+                    if (state.isPlaying) controls?.pause() else controls?.play()
+                },
+                enabled = enabled && actions and (playAction or PlaybackState.ACTION_PLAY_PAUSE) != 0L,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                ),
+            ) {
+                Icon(
+                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    stringResource(
+                        if (state.isPlaying) R.string.controls_media_button_pause
+                        else R.string.controls_media_button_play
+                    ),
+                )
+            }
+        }
+        IconButton(
+            onClick = { controls?.skipToNext() },
+            enabled = enabled && actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
+            colors = skipColors,
+            modifier = Modifier.weight(1f),
+        ) {
+            Icon(Icons.Filled.SkipNext, stringResource(R.string.controls_media_button_next))
+        }
+    }
 }
 
 @Composable

@@ -72,6 +72,7 @@ constructor(
     }
 
     private val hydrator = Hydrator("BrightnessSliderViewModel.hydrator")
+    private var brightnessDragInProgress = false
 
     val currentBrightness by
         hydrator.hydratedStateOf(
@@ -123,6 +124,10 @@ constructor(
      * As a brightness slider is dragged, the corresponding events should be sent using this method.
      */
     suspend fun onDrag(drag: Drag) {
+        if (!brightnessDragInProgress) {
+            screenBrightnessInteractor.exitForcedOutdoorMode()
+        }
+        brightnessDragInProgress = drag is Drag.Dragging
         when (drag) {
             is Drag.Dragging -> screenBrightnessInteractor.setTemporaryBrightness(drag.brightness)
             is Drag.Stopped -> screenBrightnessInteractor.setBrightness(drag.brightness)
