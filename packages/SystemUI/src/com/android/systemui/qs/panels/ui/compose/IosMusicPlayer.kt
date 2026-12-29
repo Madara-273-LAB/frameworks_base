@@ -17,6 +17,7 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon as ArtworkIcon
 import android.media.MediaMetadata
@@ -28,6 +29,8 @@ import android.util.Log
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.provider.Settings
+import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -97,9 +100,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.core.graphics.drawable.toBitmapOrNull
+import com.android.systemui.Dependency
 import com.android.systemui.graphics.ImageLoader
 import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.shared.model.MediaData
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
 import com.android.systemui.res.R
 import kotlinx.coroutines.CoroutineDispatcher
@@ -368,13 +373,15 @@ private fun MatrixxMediaCard(state: MediaState, panel: MatrixxPanel, modifier: M
     val colors = MaterialTheme.colorScheme
     val controller = state.controller
     val idle = !state.hasMedia
+    val context = LocalContext.current
     var isInViewport by remember { mutableStateOf(false) }
     Box(
         modifier = modifier
             .onVisibilityChanged(minDurationMs = 100, minFractionVisible = 0.5f) {
                 isInViewport = it
             }
-            .clip(RoundedCornerShape(24.dp)),
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(enabled = !panel.isPreview) { openPlayer(context, controller) },
     ) {
         MatrixxMediaArtwork(
             cover = state.albumArt,
@@ -385,7 +392,7 @@ private fun MatrixxMediaCard(state: MediaState, panel: MatrixxPanel, modifier: M
             modifier = Modifier.matchParentSize(),
         )
         Column(
-            modifier = Modifier.fillMaxSize().padding(bottom = if (idle) 16.dp else 4.dp),
+            modifier = Modifier.fillMaxSize().padding(bottom = 4.dp),
         ) {
             FilledTonalIconButton(
                 modifier = Modifier.align(Alignment.End).padding(top = 2.dp, end = 2.dp),
@@ -433,9 +440,61 @@ private fun MatrixxMediaCard(state: MediaState, panel: MatrixxPanel, modifier: M
                     )
                 }
             }
-            if (!idle) {
+            if (idle) {
+                MatrixxResumeButton(controller, enabled = !panel.isPreview)
+            } else {
                 MatrixxTransportControls(state, enabled = !panel.isPreview)
             }
+        }
+    }
+}
+
+/** Opens the player of the session, or the player used last when nothing is playing. */
+private fun openPlayer(context: Context, controller: MediaController?) {
+    val starter = Dependency.get(ActivityStarter::class.java)
+    controller?.sessionActivity?.let {
+        starter.postStartActivityDismissingKeyguard(it)
+        return
+    }
+    val pm = context.packageManager
+    val lastPlayer = Settings.System.getString(
+        context.contentResolver, LAST_PLAYER_SETTING
+    )
+    val intent = listOfNotNull(controller?.packageName, lastPlayer, DEFAULT_PLAYER)
+        .firstNotNullOfOrNull { pm.getLaunchIntentForPackage(it) }
+        ?: Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    starter.postStartActivityDismissingKeyguard(intent, 0)
+}
+
+/** Resumes the open session, or lets the system wake the player used last. */
+private fun resumePlayback(context: Context, controller: MediaController?) {
+    if (controller != null) {
+        controller.transportControls.play()
+        return
+    }
+    val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+    audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+    audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+}
+
+private const val LAST_PLAYER_SETTING = "media_session_last_package_name"
+private const val DEFAULT_PLAYER = "org.lineageos.twelve"
+
+@Composable
+private fun MatrixxResumeButton(controller: MediaController?, enabled: Boolean) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        FilledIconButton(
+            onClick = { resumePlayback(context, controller) },
+            enabled = enabled,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+            ),
+        ) {
+            Icon(Icons.Filled.PlayArrow, stringResource(R.string.controls_media_button_play))
         }
     }
 }
