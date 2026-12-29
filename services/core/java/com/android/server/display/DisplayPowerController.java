@@ -513,7 +513,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
     static final int SCREEN_OFF_THERMAL = 13;
     static final int SCREEN_OFF_PEEL = 14;
     static final int SCREEN_OFF_RIPPLE = 15;
-    private int mScreenOffAnimation = SCREEN_OFF_FADE;
+    private int mScreenOffAnimation = SCREEN_OFF_CRT;
 
     // True if this DisplayPowerController has been stopped and should no longer be running.
     private boolean mStopped;
@@ -1041,7 +1041,7 @@ final class DisplayPowerController implements AutomaticBrightnessController.Call
 
     private int readScreenOffAnimationSetting() {
         final int style = Settings.System.getIntForUser(mContext.getContentResolver(),
-                Settings.System.SCREEN_OFF_ANIMATION, SCREEN_OFF_FADE, UserHandle.USER_CURRENT);
+                Settings.System.SCREEN_OFF_ANIMATION, SCREEN_OFF_CRT, UserHandle.USER_CURRENT);
         switch (style) {
             case SCREEN_OFF_CRT:
             case SCREEN_OFF_SCALE:
