@@ -139,7 +139,7 @@ private fun Modifier.rippleAnimation(toggleCount: Int, toActive: Boolean): Modif
             }
     }
 
-    val rippleColor = if (toActive) MaterialTheme.colorScheme.primary
+    val rippleColor = if (toActive) rememberQsTileAccent().background
                         else LocalAndroidColorScheme.current.surfaceEffect1
 
     return this.drawWithContent {

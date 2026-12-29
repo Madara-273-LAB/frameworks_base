@@ -73,6 +73,7 @@ import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSetting
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQsTileAccent
 import com.android.systemui.res.R
 import com.android.systemui.utils.PolicyRestriction
 import com.android.systemui.volume.ui.compose.slider.AccessibilityParams
@@ -190,6 +191,8 @@ internal fun MatrixxBrightnessSlider(
         com.android.internal.R.bool.config_automatic_brightness_available
     )
     val colors = MaterialTheme.colorScheme
+    val accent = rememberQsTileAccent()
+    val gradient = brightnessSliderGradient(vertical)?.brush
     val restricted = policy as? PolicyRestriction.Restricted
     val preview = LocalMatrixxPanel.current?.isPreview == true
     val action = when {
@@ -215,9 +218,9 @@ internal fun MatrixxBrightnessSlider(
             autoMode -> R.drawable.ic_qs_brightness_auto_on
             else -> R.drawable.ic_qs_brightness_auto_off
         },
-        fill = colors.primary,
-        gradient = brightnessSliderGradient(vertical)?.brush,
-        iconColor = colors.onPrimary,
+        fill = accent.background,
+        gradient = gradient,
+        iconColor = if (gradient == null) accent.content else colors.onPrimary,
         shape = RoundedCornerShape(radius),
         onIconClick = if (automatic && restricted == null) viewModel::onIconClick else null,
         onChange = {

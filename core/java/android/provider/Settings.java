@@ -8028,6 +8028,18 @@ public final class Settings {
                 "qs_tile_active_color_darkening";
 
         /**
+         * Whether active Quick Settings tiles use a color picked by the user.
+         * @hide
+         */
+        public static final String QS_TILE_CUSTOM_COLOR_ENABLED = "qs_tile_custom_color_enabled";
+
+        /**
+         * Color of active Quick Settings tiles, as an ARGB integer.
+         * @hide
+         */
+        public static final String QS_TILE_CUSTOM_COLOR = "qs_tile_custom_color";
+
+        /**
          * Gradient on QS brightness slider
          * @hide
          */

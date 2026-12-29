@@ -71,13 +71,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
@@ -102,7 +99,6 @@ import com.android.compose.animation.rememberExpandableController
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.thenIf
 import com.android.compose.theme.LocalAndroidColorScheme
-import com.android.internal.graphics.ColorUtils
 import com.android.mechanics.compose.modifier.verticalFadeContentReveal
 import com.android.mechanics.compose.modifier.verticalTactileSurfaceReveal
 import com.android.systemui.Flags
@@ -738,7 +734,7 @@ fun rememberQsGradient(): Boolean {
 }
 
 @Composable
-private fun rememberGradientColorMode(): Int {
+internal fun rememberGradientColorMode(): Int {
     return rememberObservedSetting(Settings.System.CUSTOM_GRADIENT_COLOR_MODE, 0) { ctx ->
         Settings.System.getIntForUser(
             ctx.contentResolver,
@@ -750,7 +746,7 @@ private fun rememberGradientColorMode(): Int {
 }
 
 @Composable
-private fun rememberGradientCustomColors(): Pair<Color, Color> {
+internal fun rememberGradientCustomColors(): Pair<Color, Color> {
     val startInt = rememberObservedSetting(Settings.System.CUSTOM_GRADIENT_START_COLOR, 0) { ctx ->
         Settings.System.getIntForUser(
             ctx.contentResolver,
@@ -819,22 +815,16 @@ private object TileDefaults {
     /** An active tile uses the active color as background */
     @Composable
     fun activeTileColors(useGradient: Boolean = true): TileColors {
-        val darkening = rememberQsTileActiveColorDarkening()
-        val activeColor = darkenForContrast(
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.onPrimary,
-            darkening,
-        )
-        val gradient = if (useGradient) qsTileBackgroundBrush(rememberQsGradient()) else null
+        val accent = rememberQsTileAccent(useGradient && rememberQsGradient())
 
         return TileColors(
-            background = activeColor,
-            iconBackground = activeColor,
-            label = MaterialTheme.colorScheme.onPrimary,
-            secondaryLabel = MaterialTheme.colorScheme.onPrimary,
-            icon = MaterialTheme.colorScheme.onPrimary,
-            iconBackgroundGradient = gradient,
-            outline = activeColor,
+            background = accent.background,
+            iconBackground = accent.background,
+            label = accent.content,
+            secondaryLabel = accent.content,
+            icon = accent.content,
+            iconBackgroundGradient = accent.gradient,
+            outline = accent.background,
         )
     }
 
@@ -842,38 +832,26 @@ private object TileDefaults {
     @Composable
     fun activeDualTargetTileColors(): TileColors {
         val isSingleToneStyle = rememberIsSingleToneStyle()
-        val darkening = rememberQsTileActiveColorDarkening()
-        val gradientEnabled = rememberQsGradient()
-        val gradient = qsTileBackgroundBrush(gradientEnabled)
+        val accent = rememberQsTileAccent(!isSingleToneStyle && rememberQsGradient())
 
         return if (isSingleToneStyle) {
-            val activeColor = darkenForContrast(
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.onPrimary,
-                darkening,
-            )
             TileColors(
-                background = activeColor,
+                background = accent.background,
                 iconBackground = Color.Transparent,
-                label = MaterialTheme.colorScheme.onPrimary,
-                secondaryLabel = MaterialTheme.colorScheme.onPrimary,
-                icon = MaterialTheme.colorScheme.onPrimary,
-                outline = activeColor,
+                label = accent.content,
+                secondaryLabel = accent.content,
+                icon = accent.content,
+                outline = accent.background,
             )
         } else {
-            val activeColor = darkenForContrast(
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.onPrimary,
-                darkening,
-            )
             TileColors(
                 background = CustomColorScheme.current.qsTileColor,
-                iconBackground = activeColor,
+                iconBackground = accent.background,
                 label = MaterialTheme.colorScheme.onSurface,
                 secondaryLabel = MaterialTheme.colorScheme.onSurface,
-                icon = MaterialTheme.colorScheme.onPrimary,
-                iconBackgroundGradient = gradient,
-                outline = activeColor,
+                icon = accent.content,
+                iconBackgroundGradient = accent.gradient,
+                outline = accent.background,
             )
         }
     }
@@ -1024,73 +1002,8 @@ private object TileDefaults {
     }
 
     @Composable
-    fun qsTileBackgroundBrush(enabled: Boolean): Brush? {
-        if (!enabled) return null
-
-        val darkening = rememberQsTileActiveColorDarkening()
-        val mode = rememberGradientColorMode()
-        val onPrimary = MaterialTheme.colorScheme.onPrimary
-        val colors = if (mode == 1) {
-            val (start, end) = rememberGradientCustomColors()
-            listOf(
-                darkenForContrast(start, onPrimary, darkening),
-                darkenForContrast(end, onPrimary, darkening),
-            )
-        } else {
-            listOf(
-                darkenForContrast(MaterialTheme.colorScheme.primary, onPrimary, darkening),
-                darkenForContrast(
-                    MaterialTheme.colorScheme.secondary,
-                    onPrimary,
-                    darkening,
-                ),
-            )
-        }
-
-        return Brush.linearGradient(
-            colors = colors,
-            start = Offset(0f, 0f),
-            end = Offset.Infinite
-        )
-    }
-
-    private fun darkenForContrast(
-        background: Color,
-        foreground: Color,
-        darkeningPercent: Int,
-    ): Color {
-        if (darkeningPercent <= 0 || background.alpha < 1f || foreground.alpha < 1f) {
-            return background
-        }
-        val foregroundArgb = foreground.toArgb()
-        if (ColorUtils.calculateContrast(foregroundArgb, background.toArgb()) < 4.5) {
-            return background
-        }
-        var low = 0f
-        var high = darkeningPercent / 100f
-        repeat(8) {
-            val fraction = (low + high) / 2f
-            val candidate = lerp(background, Color.Black, fraction)
-            if (ColorUtils.calculateContrast(foregroundArgb, candidate.toArgb()) >= 4.5) {
-                low = fraction
-            } else {
-                high = fraction
-            }
-        }
-        return lerp(background, Color.Black, low)
-    }
-}
-
-@Composable
-private fun rememberQsTileActiveColorDarkening(): Int {
-    return rememberObservedSetting(Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING, 12) { ctx ->
-        Settings.System.getIntForUser(
-            ctx.contentResolver,
-            Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
-            12,
-            UserHandle.USER_CURRENT,
-        ).coerceIn(0, 20)
-    }
+    fun qsTileBackgroundBrush(enabled: Boolean): Brush? =
+        if (enabled) rememberQsTileAccent(useGradient = true).gradient else null
 }
 
 /**
