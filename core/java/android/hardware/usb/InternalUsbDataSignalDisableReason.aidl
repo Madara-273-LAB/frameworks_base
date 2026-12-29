@@ -21,5 +21,6 @@ package android.hardware.usb;
 enum InternalUsbDataSignalDisableReason {
     USB_DISABLE_REASON_LOCKDOWN_MODE = 0,
     USB_DISABLE_REASON_APM = 1,
-    USB_DISABLE_REASON_ENTERPRISE = 2
+    USB_DISABLE_REASON_ENTERPRISE = 2,
+    USB_DISABLE_REASON_LOCK_SCREEN = 3
 }

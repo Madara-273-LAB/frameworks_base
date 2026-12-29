@@ -21,6 +21,7 @@ import static android.hardware.usb.DisplayPortAltModeInfo.LINK_TRAINING_STATUS_U
 import static android.hardware.usb.InternalUsbDataSignalDisableReason.USB_DISABLE_REASON_APM;
 import static android.hardware.usb.InternalUsbDataSignalDisableReason.USB_DISABLE_REASON_ENTERPRISE;
 import static android.hardware.usb.InternalUsbDataSignalDisableReason.USB_DISABLE_REASON_LOCKDOWN_MODE;
+import static android.hardware.usb.InternalUsbDataSignalDisableReason.USB_DISABLE_REASON_LOCK_SCREEN;
 import static android.hardware.usb.UsbOperationInternal.USB_OPERATION_ERROR_INTERNAL;
 import static android.hardware.usb.UsbPortStatus.DATA_ROLE_DEVICE;
 import static android.hardware.usb.UsbPortStatus.DATA_ROLE_HOST;
@@ -358,6 +359,10 @@ public class UsbService extends IUsbManager.Stub {
     public void bootCompleted() {
         if (mDeviceManager != null) {
             mDeviceManager.bootCompleted();
+        }
+        final IUsbManagerInternal usbInternal = LocalServices.getService(IUsbManagerInternal.class);
+        if (mPortManager != null && usbInternal != null) {
+            new UsbLockProtection(mContext, usbInternal).start();
         }
         if (android.hardware.usb.flags.Flags.enableUsbDataSignalStaking()) {
             new PackageUninstallMonitor()
@@ -1737,7 +1742,8 @@ public class UsbService extends IUsbManager.Stub {
                 Set.of(
                         USB_DISABLE_REASON_APM,
                         USB_DISABLE_REASON_LOCKDOWN_MODE,
-                        USB_DISABLE_REASON_ENTERPRISE);
+                        USB_DISABLE_REASON_ENTERPRISE,
+                        USB_DISABLE_REASON_LOCK_SCREEN);
 
         private IUsbOperationInternalProvider mUsbOperationInternalProvider =
                 new IUsbOperationInternalProvider() {

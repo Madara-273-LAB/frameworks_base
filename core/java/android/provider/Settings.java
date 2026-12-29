@@ -16528,6 +16528,12 @@ public final class Settings {
         public static final String ADB_WIFI_ENABLED = "adb_wifi_enabled";
 
         /**
+         * Whether new USB connections only charge while the screen is locked.
+         * @hide
+         */
+        public static final String USB_LOCK_PROTECTION = "usb_lock_protection";
+
+        /**
          * Whether existing ADB sessions over both USB and Wifi should be terminated when the user
          * revokes debugging authorizations.
          * @hide
