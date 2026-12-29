@@ -52,7 +52,10 @@ class CustomColorScheme(private val context: Context) {
                 com.android.internal.R.color.materialColorSurfaceBright
             }
 
-            return Color(context.resources.getColor(colorRes, context.theme))
+            val color = Color(context.resources.getColor(colorRes, context.theme))
+            // Without the blur the wallpaper would show through sharply.
+            if (!blurEnabled) return color
+            return color.copy(alpha = color.alpha * (1f - rememberQsTileTransparency()))
         }
 
     companion object {

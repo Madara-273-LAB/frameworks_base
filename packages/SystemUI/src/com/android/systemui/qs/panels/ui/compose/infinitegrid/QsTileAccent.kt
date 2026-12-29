@@ -36,9 +36,14 @@ import com.android.internal.graphics.ColorUtils
 private const val DEFAULT_CUSTOM_COLOR = 0xFF3A6EA5.toInt()
 private const val DEFAULT_DARKENING = 12
 private const val MAX_DARKENING = 80
+private const val DEFAULT_TRANSPARENCY = 35
+private const val MAX_TRANSPARENCY = 60
+// Active tiles stay denser than the others, their content has to stay readable.
+private const val ACTIVE_TRANSPARENCY = 0.35f
 private const val MIN_CONTRAST = 4.5
 private const val MIN_BORDER_CONTRAST = 1.5
 private const val BORDER_ALPHA = 0.32f
+private const val RIM_LIGHTENING = 0.5f
 private val BorderWidth = 0.75.dp
 
 /** Colors of an active Quick Settings tile. [content] stays readable on the whole background. */
@@ -68,16 +73,24 @@ internal fun rememberQsTileAccent(useGradient: Boolean = false): QsTileAccent {
             else -> listOf(scheme.primary, scheme.secondary)
         }?.map { lerp(it, Color.Black, darkening) }
 
+    val alpha = 1f - rememberQsTileTransparency() * ACTIVE_TRANSPARENCY
     return QsTileAccent(
-        background = background,
+        background = background.copy(alpha = alpha),
         content = readableOn(stops ?: listOf(background), scheme.onPrimary),
-        gradient = stops?.let { Brush.linearGradient(it) },
+        gradient = stops?.let { colors -> Brush.linearGradient(colors.map { it.copy(alpha = alpha) }) },
     )
 }
 
+/** The part of the tile background that lets the blurred shade through. */
+@Composable
+internal fun rememberQsTileTransparency(): Float =
+    rememberSystemInt(Settings.System.QS_TILE_TRANSPARENCY, DEFAULT_TRANSPARENCY)
+        .coerceIn(0, MAX_TRANSPARENCY) / 100f
+
 /**
- * A faint accent border around the background of a tile. It follows the tile color picked by the
- * user, and the content color where the accent would not stand out from [surface].
+ * The glass rim shared with the rest of the system, or a faint accent border when it is off. It
+ * follows the tile color picked by the user, and stays visible where the accent would not stand
+ * out from [surface].
  */
 @Composable
 internal fun Modifier.qsTileBorder(surface: Color, content: Color, shape: Shape): Modifier {
@@ -87,6 +100,17 @@ internal fun Modifier.qsTileBorder(surface: Color, content: Color, shape: Shape)
     val accent = if (custom) Color(customColor).copy(alpha = 1f) else scheme.primary
     val opaqueSurface = surface.compositeOver(scheme.surfaceContainerHigh).copy(alpha = 1f)
     val contrast = ColorUtils.calculateContrast(accent.toArgb(), opaqueSurface.toArgb())
+    val rim = rememberSystemRim()
+    if (rim.enabled) {
+        val rimColor = if (custom) accent else Color(rim.color)
+        val rimContrast =
+            ColorUtils.calculateContrast(rimColor.copy(alpha = 1f).toArgb(), opaqueSurface.toArgb())
+        val visible =
+            if (rimContrast < MIN_BORDER_CONTRAST) lerp(rimColor, Color.White, RIM_LIGHTENING)
+            else rimColor
+        val faded = visible.copy(alpha = visible.alpha * content.alpha)
+        return qsGlassRim(rim.withColor(faded.toArgb()), shape)
+    }
     val base = if (contrast < MIN_BORDER_CONTRAST) content else accent
     val color by
         animateColorAsState(

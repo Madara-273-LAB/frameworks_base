@@ -47,20 +47,22 @@ public final class AxBlurCustomization {
     public static final int TINT_CUSTOM = 2;
     public static final int RIM_STYLE_CLASSIC = 0;
     public static final int RIM_STYLE_DIRECTIONAL_GLASS = 1;
+    /** A thin line that is bright towards the light and fades along the outline. */
+    public static final int RIM_STYLE_SOFT_GLASS = 2;
 
     public static final int DEFAULT_RIM_COLOR = 0xffffffff;
-    public static final int DEFAULT_RIM_STRENGTH = 100;
+    public static final int DEFAULT_RIM_STRENGTH = 60;
     public static final int DEFAULT_RIM_TOP_ALPHA = 14;
     public static final int DEFAULT_RIM_BOTTOM_ALPHA = 50;
     public static final int DEFAULT_RIM_SIDE_ALPHA = 0;
-    public static final int DEFAULT_RIM_EDGE_WIDTH_TENTHS = 8;
+    public static final int DEFAULT_RIM_EDGE_WIDTH_TENTHS = 10;
     public static final int DEFAULT_RIM_GLOW_DEPTH_TENTHS = 125;
     public static final int DEFAULT_RIM_GLOW_ALPHA = 30;
     public static final int DEFAULT_RIM_CORNER_WIDTH_SCALE = 100;
     public static final int DEFAULT_RIM_CORNER_ALPHA_SCALE = 80;
     public static final int DEFAULT_RIM_CORNER_TAPER_POWER_TENTHS = 68;
-    public static final int DEFAULT_RIM_STYLE = RIM_STYLE_CLASSIC;
-    public static final int DEFAULT_RIM_LIGHT_ANGLE = 131;
+    public static final int DEFAULT_RIM_STYLE = RIM_STYLE_SOFT_GLASS;
+    public static final int DEFAULT_RIM_LIGHT_ANGLE = 105;
     public static final int DEFAULT_RIM_LIGHT_INTENSITY = 180;
     public static final int DEFAULT_RIM_OPPOSITE_INTENSITY = 120;
     public static final int DEFAULT_RIM_LIGHT_ANGLE_RANGE = 70;
@@ -187,13 +189,13 @@ public final class AxBlurCustomization {
     }
 
     private Rim readRim() {
-        if (Settings.Global.getInt(mResolver, RIM_ENABLED, 0) == 0) return Rim.NONE;
-        final int style = Math.max(RIM_STYLE_CLASSIC, Math.min(RIM_STYLE_DIRECTIONAL_GLASS,
+        if (Settings.Global.getInt(mResolver, RIM_ENABLED, 1) == 0) return Rim.NONE;
+        final int style = Math.max(RIM_STYLE_CLASSIC, Math.min(RIM_STYLE_SOFT_GLASS,
                 Settings.Global.getInt(mResolver, RIM_STYLE, DEFAULT_RIM_STYLE)));
         final int rawAngle = Settings.Global.getInt(
                 mResolver, RIM_LIGHT_ANGLE, DEFAULT_RIM_LIGHT_ANGLE);
         final float lightAngleDeg = ((rawAngle % 360) + 360) % 360;
-        return new Rim(true, Settings.Global.getInt(mResolver, RIM_COLOR, DEFAULT_RIM_COLOR),
+        return new Rim(true, readRimColor(style),
                 percent(RIM_STRENGTH, DEFAULT_RIM_STRENGTH),
                 percent(RIM_TOP_ALPHA, DEFAULT_RIM_TOP_ALPHA),
                 percent(RIM_BOTTOM_ALPHA, DEFAULT_RIM_BOTTOM_ALPHA),
@@ -211,6 +213,20 @@ public final class AxBlurCustomization {
                 percentRange(RIM_LIGHT_ANGLE_RANGE, DEFAULT_RIM_LIGHT_ANGLE_RANGE, 15, 100),
                 tenths(RIM_GLASS_EDGE_WIDTH, DEFAULT_RIM_GLASS_EDGE_WIDTH_TENTHS, 10, 240),
                 tenths(RIM_GLASS_EDGE_POW, DEFAULT_RIM_GLASS_EDGE_POW_TENTHS, 5, 80));
+    }
+
+    /** The soft glass follows the accent of the wallpaper until the user picks a color. */
+    private int readRimColor(int style) {
+        final int fallback;
+        if (style == RIM_STYLE_SOFT_GLASS) {
+            final boolean night = (mContext.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            fallback = mContext.getColor(night
+                    ? android.R.color.system_accent1_200 : android.R.color.system_accent1_500);
+        } else {
+            fallback = DEFAULT_RIM_COLOR;
+        }
+        return Settings.Global.getInt(mResolver, RIM_COLOR, fallback);
     }
 
     private float percent(String key, int fallback) {
@@ -298,6 +314,15 @@ public final class AxBlurCustomization {
             this.lightAngleRange = lightAngleRange;
             this.glassEdgeWidthDp = glassEdgeWidthDp;
             this.glassEdgePower = glassEdgePower;
+        }
+
+        /** The same rim in another color, for surfaces that have a color of their own. */
+        public Rim withColor(int newColor) {
+            if (newColor == color) return this;
+            return new Rim(enabled, newColor, strength, topAlpha, bottomAlpha, sideAlpha,
+                    edgeWidthDp, glowDepthDp, glowAlpha, cornerWidthScale, cornerAlphaScale,
+                    cornerTaperPower, style, lightAngleDeg, lightIntensity,
+                    oppositeLightIntensity, lightAngleRange, glassEdgeWidthDp, glassEdgePower);
         }
 
         public boolean matches(Rim other) {

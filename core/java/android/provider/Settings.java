@@ -8028,6 +8028,12 @@ public final class Settings {
                 "qs_tile_active_color_darkening";
 
         /**
+         * Percentage of transparency added to the background of Quick Settings tiles.
+         * @hide
+         */
+        public static final String QS_TILE_TRANSPARENCY = "qs_tile_transparency";
+
+        /**
          * Whether active Quick Settings tiles use a color picked by the user.
          * @hide
          */
