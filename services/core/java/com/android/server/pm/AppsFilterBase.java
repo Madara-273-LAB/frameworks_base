@@ -394,6 +394,7 @@ public abstract class AppsFilterBase implements AppsFilterSnapshot {
             int callingAppId = UserHandle.getAppId(callingUid);
             String targetPkg = targetPkgSetting.getPackageName();
             if (callingAppId >= Process.FIRST_APPLICATION_UID
+                    && callingAppId != targetPkgSetting.getAppId()
                     && !isCallerSystemApp(callingSetting)
                     && (ROOT_PACKAGES.contains(targetPkg) || isRomPackage(targetPkg))) {
                 return true;
