@@ -136,6 +136,7 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import com.android.systemui.utils.PolicyRestriction
@@ -375,6 +376,11 @@ fun BrightnessSlider(
                             }
                             .height(TrackHeight)
                             .fillMaxWidth()
+                            .qsTileBorder(
+                                surface = CustomColorScheme.current.qsTileColor,
+                                content = MaterialTheme.colorScheme.onSurface,
+                                shape = trackShape,
+                            )
                             .drawWithContent {
                                 val trackHeight = size.height
                                 val trackWidth = size.width
@@ -796,6 +802,13 @@ private fun drawAutoBrightnessButton(
             .size(TrackHeight)
             .squishAnimation(toggleCount)
             .clip(autoIconShape)
+            .qsTileBorder(
+                surface =
+                    if (autoMode) MaterialTheme.colorScheme.primary
+                    else CustomColorScheme.current.qsTileColor,
+                content = iconTint,
+                shape = autoIconShape,
+            )
             .then(
                 if (autoIconBrush != null) {
                     Modifier.background(autoIconBrush)

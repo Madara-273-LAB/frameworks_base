@@ -73,6 +73,7 @@ import com.android.systemui.brightness.ui.viewmodel.Drag
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSetting
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQsTileAccent
 import com.android.systemui.res.R
 import com.android.systemui.utils.PolicyRestriction
@@ -373,7 +374,13 @@ private fun MatrixxSlider(
         thumb = { _, _ -> Spacer(Modifier.size(0.dp)) },
         track = { state ->
             val level = ((state.value - range.first) / span).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxSize().clip(shape).background(trackColor)) {
+            val border =
+                Modifier.qsTileBorder(
+                    surface = trackColor,
+                    content = colors.onSurface,
+                    shape = shape,
+                )
+            Box(Modifier.fillMaxSize().clip(shape).then(border).background(trackColor)) {
                 val fillModifier = if (enabled && gradient != null) {
                     Modifier.background(gradient)
                 } else {

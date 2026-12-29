@@ -21,6 +21,7 @@ import android.media.AudioManager
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import com.android.systemui.common.ringer.RingerSliderWidget
 import com.android.systemui.common.ringer.RingerModeInteractorImpl
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults.TileHeight
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberTileShapeMode
 
 @Composable
@@ -65,14 +68,19 @@ fun QSTileRingerSlider(
     val animatedContainerRadius by animateDpAsState(targetValue = containerCornerRadius, label = "RingerContainerRadius")
     val animatedThumbRadius by animateDpAsState(targetValue = thumbCornerRadius, label = "RingerThumbRadius")
     
+    val containerShape = RoundedCornerShape(animatedContainerRadius)
     RingerSliderWidget(
         interactor = interactor,
         theme = QSTileRingerTheme(),
         dimens = QSTileRingerDimens(TileHeight),
         modifier = Modifier.fillMaxWidth(),
         isDozing = false,
-        border = border,
-        containerShape = RoundedCornerShape(animatedContainerRadius),
+        border = border.qsTileBorder(
+            surface = CustomColorScheme.current.qsTileColor,
+            content = MaterialTheme.colorScheme.onSurface,
+            shape = containerShape,
+        ),
+        containerShape = containerShape,
         thumbShape = RoundedCornerShape(animatedThumbRadius),
         onLongClick = {
             interactor.toggleDnd()

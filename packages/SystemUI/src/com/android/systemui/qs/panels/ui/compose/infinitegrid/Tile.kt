@@ -399,6 +399,11 @@ fun ContentScope.Tile(
                     modifier =
                         Modifier.fillMaxSize()
                             .clip(RoundedCornerShape(CommonTileDefaults.InactiveCornerRadius))
+                            .qsTileBorder(
+                                surface = CustomColorScheme.current.qsTileColor,
+                                content = colors.outline,
+                                shape = RoundedCornerShape(CommonTileDefaults.InactiveCornerRadius),
+                            )
                             .tileCombinedClickable(
                                 onClick = { click?.invoke() ?: Unit },
                                 onLongClick = longClick,
@@ -411,6 +416,8 @@ fun ContentScope.Tile(
                 )
             } else if (wantCircle || classicStyle) {
                 val interaction = remember { MutableInteractionSource() }
+                val circleBorder =
+                    Modifier.qsTileBorder(colors.background, colors.label, CircleShape)
 
                 Box(
                     modifier = Modifier
@@ -424,7 +431,7 @@ fun ContentScope.Tile(
                                 if (cardShapeKey != null) {
                                     Modifier
                                         .aspectRatio(1f)
-                                        .tileIconShape(cardShapeKey, colors)
+                                        .tileIconShape(cardShapeKey, colors, showBorder = true)
                                 } else {
                                     Modifier.size(tileHeight)
                                 }
@@ -432,6 +439,7 @@ fun ContentScope.Tile(
                             .thenIf(!classicStyle && cardShapeKey == null) {
                                 Modifier
                                     .clip(CircleShape)
+                                    .then(circleBorder)
                                     .drawBehind {
                                         val brush = colors.iconBackgroundGradient
                                         if (brush != null) {
@@ -485,7 +493,12 @@ fun ContentScope.Tile(
                     iconOnly = iconOnly,
                     isDualTarget = isDualTarget,
                     classicStyle = classicStyle,
-                    modifier = contentRevealModifier,
+                    modifier =
+                        contentRevealModifier.qsTileBorder(
+                            colors.background,
+                            colors.label,
+                            tileShape,
+                        ),
                     colors = colors,
                 ) {
                     val iconProvider: Context.() -> Icon = { getTileIcon(icon = icon) }

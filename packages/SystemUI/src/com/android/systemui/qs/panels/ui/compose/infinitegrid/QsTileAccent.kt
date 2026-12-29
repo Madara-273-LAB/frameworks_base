@@ -18,18 +18,28 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import android.os.UserHandle
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import com.android.internal.graphics.ColorUtils
 
 private const val DEFAULT_CUSTOM_COLOR = 0xFF3A6EA5.toInt()
 private const val DEFAULT_DARKENING = 12
 private const val MAX_DARKENING = 80
 private const val MIN_CONTRAST = 4.5
+private const val MIN_BORDER_CONTRAST = 1.5
+private const val BORDER_ALPHA = 0.32f
+private val BorderWidth = 0.75.dp
 
 /** Colors of an active Quick Settings tile. [content] stays readable on the whole background. */
 internal data class QsTileAccent(
@@ -63,6 +73,27 @@ internal fun rememberQsTileAccent(useGradient: Boolean = false): QsTileAccent {
         content = readableOn(stops ?: listOf(background), scheme.onPrimary),
         gradient = stops?.let { Brush.linearGradient(it) },
     )
+}
+
+/**
+ * A faint accent border around the background of a tile. It follows the tile color picked by the
+ * user, and the content color where the accent would not stand out from [surface].
+ */
+@Composable
+internal fun Modifier.qsTileBorder(surface: Color, content: Color, shape: Shape): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    val custom = rememberSystemInt(Settings.System.QS_TILE_CUSTOM_COLOR_ENABLED, 0) == 1
+    val customColor = rememberSystemInt(Settings.System.QS_TILE_CUSTOM_COLOR, DEFAULT_CUSTOM_COLOR)
+    val accent = if (custom) Color(customColor).copy(alpha = 1f) else scheme.primary
+    val opaqueSurface = surface.compositeOver(scheme.surfaceContainerHigh).copy(alpha = 1f)
+    val contrast = ColorUtils.calculateContrast(accent.toArgb(), opaqueSurface.toArgb())
+    val base = if (contrast < MIN_BORDER_CONTRAST) content else accent
+    val color by
+        animateColorAsState(
+            base.copy(alpha = content.alpha * BORDER_ALPHA),
+            label = "QSTileBorderColor",
+        )
+    return border(BorderWidth, color, shape)
 }
 
 @Composable

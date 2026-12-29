@@ -106,6 +106,7 @@ import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.shared.model.MediaData
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
 import com.android.systemui.res.R
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -381,6 +382,11 @@ private fun MatrixxMediaCard(state: MediaState, panel: MatrixxPanel, modifier: M
                 isInViewport = it
             }
             .clip(RoundedCornerShape(24.dp))
+            .qsTileBorder(
+                surface = CustomColorScheme.current.qsTileColor,
+                content = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(24.dp),
+            )
             .clickable(enabled = !panel.isPreview) { openPlayer(context, controller) },
     ) {
         MatrixxMediaArtwork(
@@ -601,6 +607,11 @@ private fun IosMusicPlayerContent(mediaState: MediaState, modifier: Modifier = M
         modifier = modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(24.dp))
+            .qsTileBorder(
+                surface = CustomColorScheme.current.qsTileColor,
+                content = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(24.dp),
+            )
             .background(trackBg)
     ) {
         mediaState.albumArt?.let { bmp ->

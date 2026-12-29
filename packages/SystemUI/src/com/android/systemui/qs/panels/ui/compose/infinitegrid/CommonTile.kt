@@ -131,7 +131,11 @@ private const val TEST_TAG_LARGE = "qs_tile_large"
 
 /** Draws the background of a tile icon in one of the [QSTileIconShapes]. */
 @Composable
-internal fun Modifier.tileIconShape(shapeKey: String, colors: TileColors): Modifier {
+internal fun Modifier.tileIconShape(
+    shapeKey: String,
+    colors: TileColors,
+    showBorder: Boolean = false,
+): Modifier {
     val shape = remember(shapeKey) { QSTileIconShapes.shapeForKey(shapeKey) }
     val overlayPath = remember(shapeKey) {
         QSTileIconShapes.OVERLAY_BY_KEY[shapeKey]?.let { pathData ->
@@ -145,10 +149,19 @@ internal fun Modifier.tileIconShape(shapeKey: String, colors: TileColors): Modif
     val animatedColor by animateColorAsState(colors.background, label = "QSTileCircleBgColor")
     val outlineColor by animateColorAsState(colors.outline, label = "QSTileOutlineColor")
 
+    val hasBackground = shapeKey !in QSTileIconShapes.NO_BACKGROUND_KEYS
+    val border =
+        if (showBorder && hasBackground) {
+            Modifier.qsTileBorder(colors.background, colors.icon, shape)
+        } else {
+            Modifier
+        }
+
     return this
-        .thenIf(shapeKey !in QSTileIconShapes.NO_BACKGROUND_KEYS) {
+        .thenIf(hasBackground) {
             Modifier
                 .clip(shape)
+                .then(border)
                 .drawBehind {
                     val brush = colors.iconBackgroundGradient
                     if (brush != null) {
@@ -196,7 +209,7 @@ fun ClassicTileContent(
         Box(
             modifier = Modifier
                 .size(boxHeight)
-                .tileIconShape(iconShapeKey, colors),
+                .tileIconShape(iconShapeKey, colors, showBorder = true),
         ) {
             SmallTileContent(
                 iconProvider = iconProvider,
