@@ -29,14 +29,19 @@ import android.provider.Settings;
 import android.util.Slog;
 
 /**
- * Lets new USB connections only charge while the screen is locked.
+ * Lets new USB connections only charge while the screen is locked, or all of them at any time.
  *
  * <p>Two barriers work together. The kernel refuses devices that are plugged into the phone, and
  * the port loses its data lines, so that a computer cannot see the phone. The data lines are left
- * alone while something is connected: a session that was open before the lock keeps working.
+ * alone while something is connected: a session that was open before the lock keeps working. Only
+ * the permanent mode ends open sessions too.
  */
 final class UsbLockProtection {
     private static final String TAG = "UsbLockProtection";
+
+    private static final int MODE_OFF = 0;
+    private static final int MODE_LOCKED = 1;
+    private static final int MODE_ALWAYS = 2;
 
     // init passes the first property on to the kernel and reports back in the second one.
     private static final String PROP_DENY = "sys.usb.deny_new";
@@ -54,6 +59,7 @@ final class UsbLockProtection {
 
     // Used on the handler thread only.
     private boolean mBlocking;
+    private boolean mAlways;
     private boolean mDataDisabled;
 
     private final Runnable mUpdate = this::update;
@@ -95,11 +101,14 @@ final class UsbLockProtection {
     }
 
     private void update() {
-        final boolean block = Settings.Global.getInt(mContext.getContentResolver(),
-                Settings.Global.USB_LOCK_PROTECTION, 0) != 0
-                && mKeyguardManager.isKeyguardLocked() && mKeyguardManager.isKeyguardSecure();
-        if (block == mBlocking) return;
+        final int mode = Settings.Global.getInt(mContext.getContentResolver(),
+                Settings.Global.USB_LOCK_PROTECTION, MODE_OFF);
+        final boolean always = mode == MODE_ALWAYS;
+        final boolean block = always || (mode == MODE_LOCKED
+                && mKeyguardManager.isKeyguardLocked() && mKeyguardManager.isKeyguardSecure());
+        if (block == mBlocking && always == mAlways) return;
         mBlocking = block;
+        mAlways = always;
         mHandler.removeCallbacks(mDisableData);
         denyNewDevices(block);
         if (block) {
@@ -110,7 +119,7 @@ final class UsbLockProtection {
     }
 
     private void disableDataIfUnplugged() {
-        if (mBlocking && !mDataDisabled && !isPortConnected()) {
+        if (mBlocking && !mDataDisabled && (mAlways || !isPortConnected())) {
             setDataEnabled(false);
         }
     }

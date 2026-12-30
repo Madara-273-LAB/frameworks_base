@@ -172,6 +172,7 @@ import com.android.server.cpu.CpuMonitorService;
 import com.android.server.crashrecovery.CrashRecoveryAdaptor;
 import com.android.server.lunaris.CustomDeviceConfigService;
 import com.android.server.lunaris.VbmetaHashService;
+import com.android.server.matrixx.LockedRebootService;
 import com.android.server.credentials.CredentialManagerService;
 import com.android.server.criticalevents.CriticalEventLog;
 import com.android.server.devicepolicy.DevicePolicyManagerService;
@@ -2933,6 +2934,10 @@ public final class SystemServer implements Dumpable {
 
             t.traceBegin("StartCrossProfileAppsService");
             mSystemServiceManager.startService(CrossProfileAppsService.class);
+            t.traceEnd();
+
+            t.traceBegin("StartLockedRebootService");
+            mSystemServiceManager.startService(LockedRebootService.class);
             t.traceEnd();
 
             if (context.getResources().getBoolean(

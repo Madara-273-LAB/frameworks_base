@@ -118,6 +118,7 @@ import com.android.server.contentcapture.ContentCaptureManagerInternal;
 import com.android.server.uri.UriGrantsManagerInternal;
 import com.android.server.wm.WindowManagerInternal;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -594,6 +595,7 @@ public class ClipboardService extends SystemService {
                 return;
             }
             checkDataOwner(clip, intendingUid);
+            clip = cleanLinks(clip);
             synchronized (mLock) {
                 scheduleAutoClear(userId, intendingUid, intendingDeviceId);
                 setPrimaryClipInternalLocked(clip, intendingUid, intendingDeviceId, sourcePackage);
@@ -603,6 +605,40 @@ public class ClipboardService extends SystemService {
         private boolean isAutoClearEnabled() {
             return Settings.Secure.getInt(getContext().getContentResolver(),
                 Settings.Secure.CLIPBOARD_AUTO_CLEAR_ENABLED, 1) == 1;
+        }
+
+        /** Removes tracking parameters from links if the user has asked for it. */
+        private ClipData cleanLinks(ClipData clip) {
+            final long identity = Binder.clearCallingIdentity();
+            try {
+                if (Settings.Global.getInt(getContext().getContentResolver(),
+                        Settings.Global.CLEAN_COPIED_LINKS, 0) == 0) {
+                    return clip;
+                }
+            } finally {
+                Binder.restoreCallingIdentity(identity);
+            }
+            final ArrayList<ClipData.Item> items = new ArrayList<>(clip.getItemCount());
+            boolean changed = false;
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                ClipData.Item item = clip.getItemAt(i);
+                if (item.getHtmlText() == null && item.getIntent() == null
+                        && item.getIntentSender() == null) {
+                    final CharSequence text = item.getText();
+                    final Uri uri = item.getUri();
+                    final String oldText = text == null ? null : text.toString();
+                    final String oldUri = uri == null ? null : uri.toString();
+                    final String newText = oldText == null ? null : LinkCleaner.clean(oldText);
+                    final String newUri = oldUri == null ? null : LinkCleaner.clean(oldUri);
+                    if (newText != oldText || newUri != oldUri) {
+                        item = new ClipData.Item(newText == oldText ? text : newText, null,
+                                newUri == oldUri ? uri : Uri.parse(newUri));
+                        changed = true;
+                    }
+                }
+                items.add(item);
+            }
+            return changed ? new ClipData(clip.getDescription(), items) : clip;
         }
 
         private void scheduleAutoClear(

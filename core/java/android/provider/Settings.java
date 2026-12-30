@@ -16558,10 +16558,23 @@ public final class Settings {
         public static final String ADB_WIFI_ENABLED = "adb_wifi_enabled";
 
         /**
-         * Whether new USB connections only charge while the screen is locked.
+         * When USB connections only charge: 0 never, 1 new ones while the screen is locked,
+         * 2 always.
          * @hide
          */
         public static final String USB_LOCK_PROTECTION = "usb_lock_protection";
+
+        /**
+         * Minutes after which a locked phone restarts, 0 for never.
+         * @hide
+         */
+        public static final String LOCKED_REBOOT_TIMEOUT = "locked_reboot_timeout";
+
+        /**
+         * Whether tracking parameters are removed from copied links.
+         * @hide
+         */
+        public static final String CLEAN_COPIED_LINKS = "clean_copied_links";
 
         /**
          * Whether existing ADB sessions over both USB and Wifi should be terminated when the user

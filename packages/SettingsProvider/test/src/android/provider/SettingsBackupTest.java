@@ -63,6 +63,8 @@ public class SettingsBackupTest {
                     Settings.Global.ADB_ENABLED,
                     Settings.Global.ADB_WIFI_ENABLED,
                     Settings.Global.USB_LOCK_PROTECTION,
+                    Settings.Global.LOCKED_REBOOT_TIMEOUT,
+                    Settings.Global.CLEAN_COPIED_LINKS,
                     Settings.Global.ADB_DISCONNECT_SESSIONS_ON_REVOKE,
                     Settings.Global.AIRPLANE_MODE_ON,
                     Settings.Global.AIRPLANE_MODE_RADIOS,
