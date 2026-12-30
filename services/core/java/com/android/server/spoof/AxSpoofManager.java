@@ -42,6 +42,13 @@ public class AxSpoofManager implements IAxSpoofManager {
             Settings.Secure.SPOOF_TRICKYSTORE_PATCH,
     };
 
+    // Without its switch in Matrixx Lab, a stored configuration is not given out.
+    private static final String PIF_ENABLED = "spoof_pif_enabled";
+    private static final String TRICKYSTORE_ENABLED = "spoof_trickystore_enabled";
+
+    private volatile boolean mPifEnabled = true;
+    private volatile boolean mTrickyStoreEnabled = true;
+
     private final Map<String, String> mCache = new ConcurrentHashMap<>();
     private final HandlerThread mHandlerThread;
     private final Handler mHandler;
@@ -69,6 +76,7 @@ public class AxSpoofManager implements IAxSpoofManager {
         for (String key : WATCHED_KEYS) {
             refreshKey(key);
         }
+        refreshSwitches();
 
         mObserver = new ContentObserver(mHandler) {
             @Override
@@ -76,6 +84,10 @@ public class AxSpoofManager implements IAxSpoofManager {
                 if (uri == null) return;
                 final String last = uri.getLastPathSegment();
                 if (last == null) return;
+                if (PIF_ENABLED.equals(last) || TRICKYSTORE_ENABLED.equals(last)) {
+                    refreshSwitches();
+                    return;
+                }
                 refreshKey(last);
                 Log.i(TAG, "Spoof config refreshed: " + last);
             }
@@ -85,8 +97,20 @@ public class AxSpoofManager implements IAxSpoofManager {
                     Settings.Secure.getUriFor(key), false, mObserver, UserHandle.USER_ALL);
         }
 
+        for (String key : new String[] {PIF_ENABLED, TRICKYSTORE_ENABLED}) {
+            mResolver.registerContentObserver(
+                    Settings.System.getUriFor(key), false, mObserver, UserHandle.USER_ALL);
+        }
+
         mReady = true;
         Log.i(TAG, "AxSpoofManager ready");
+    }
+
+    private void refreshSwitches() {
+        mPifEnabled = Settings.System.getIntForUser(
+                mResolver, PIF_ENABLED, 1, UserHandle.USER_SYSTEM) != 0;
+        mTrickyStoreEnabled = Settings.System.getIntForUser(
+                mResolver, TRICKYSTORE_ENABLED, 1, UserHandle.USER_SYSTEM) != 0;
     }
 
     private void refreshKey(String key) {
@@ -104,9 +128,13 @@ public class AxSpoofManager implements IAxSpoofManager {
         return mCache.get(key);
     }
 
+    private String getTrickyStore(String key) {
+        return mTrickyStoreEnabled ? getCached(key) : null;
+    }
+
     @Override
     public String getPifConfig() {
-        return getCached(Settings.Secure.SPOOF_PIF_CONFIG);
+        return mPifEnabled ? getCached(Settings.Secure.SPOOF_PIF_CONFIG) : null;
     }
 
     @Override
@@ -116,16 +144,16 @@ public class AxSpoofManager implements IAxSpoofManager {
 
     @Override
     public String getTrickyStoreTarget() {
-        return getCached(Settings.Secure.SPOOF_TRICKYSTORE_TARGET);
+        return getTrickyStore(Settings.Secure.SPOOF_TRICKYSTORE_TARGET);
     }
 
     @Override
     public String getTrickyStoreKeyBox() {
-        return getCached(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX);
+        return getTrickyStore(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX);
     }
 
     @Override
     public String getTrickyStorePatch() {
-        return getCached(Settings.Secure.SPOOF_TRICKYSTORE_PATCH);
+        return getTrickyStore(Settings.Secure.SPOOF_TRICKYSTORE_PATCH);
     }
 }
