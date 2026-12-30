@@ -46,7 +46,28 @@
     <string name="smartspace_flight_qr_code">QR-код</string>
     <string name="smartspace_role_desc">Перегляд</string>
     <!-- Button to restart SystemUI, within the Restart Options dialog -->
-    <string name="global_action_restart_systemui">SystemUI</string>
+    <string name="global_action_restart_systemui">Інтерфейс</string>
+    <string name="power_menu_options">Параметри живлення</string>
+    <string name="power_menu_choice_systemui">Перезапустити інтерфейс</string>
+    <string name="power_menu_choice_systemui_description">Швидко, без перезавантаження телефона</string>
+    <string name="power_menu_choice_system">Перезавантажити телефон</string>
+    <string name="power_menu_choice_system_description">Повне перезавантаження</string>
+    <string name="power_menu_choice_recovery">Режим відновлення</string>
+    <string name="power_menu_choice_recovery_description">Перезавантажити в Recovery</string>
+    <string name="power_menu_choice_bootloader">Завантажувач</string>
+    <string name="power_menu_choice_bootloader_description">Перезавантажити в Bootloader</string>
+    <string name="power_menu_choice_fastboot">Режим Fastbootd</string>
+    <string name="power_menu_choice_fastboot_description">Перезавантажити у Fastbootd</string>
+    <string name="power_menu_choice_download">Режим завантаження</string>
+    <string name="power_menu_choice_download_description">Перезавантажити в Download</string>
+    <string name="power_menu_restart_options">Варіанти перезавантаження</string>
+    <string name="power_menu_more_actions">Інші дії</string>
+    <string name="power_menu_slide_to_power_off">Проведіть, щоб вимкнути</string>
+    <string name="power_menu_slide_to_recovery">Проведіть, щоб перейти в Recovery</string>
+    <string name="power_menu_slide_to_bootloader">Проведіть, щоб перейти в Bootloader</string>
+    <string name="power_menu_slide_to_restart">Проведіть, щоб перезавантажити</string>
+    <string name="power_menu_slide_up">Проведіть угору: %1$s</string>
+    <string name="power_menu_slide_down">Проведіть униз: %1$s</string>
     <!-- On The Go -->
     <string name="onthego_notif_ticker">Режим On-The-Go активовано</string>
     <string name="onthego_notif_title">Режим On-The-Go активний</string>

@@ -25,6 +25,7 @@ import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.UserHandle
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
@@ -438,13 +439,21 @@ private fun GlobalActionsScreen(
     fun isActive(view: GlobalActionsView): Boolean =
         !exiting && confirmation == null && currentView == view
 
+    fun confirmOrPerform(action: Action) {
+        val confirm = Settings.System.getIntForUser(
+            context.contentResolver, Settings.System.POWER_MENU_CONFIRMATION, 1,
+            UserHandle.USER_CURRENT
+        ) != 0
+        if (confirm) confirmation = action else performAction(action)
+    }
+
     fun selectAction(action: Action, view: GlobalActionsView) {
         if (!isActive(view)) return
         when (action) {
-            is ShutDownAction -> confirmation = action
+            is ShutDownAction -> confirmOrPerform(action)
             is RestartAction -> {
                 if (!hasRestartOptions) {
-                    confirmation = action
+                    confirmOrPerform(action)
                 } else {
                     currentView = GlobalActionsView.RESTART_OPTIONS
                 }
@@ -520,7 +529,7 @@ private fun GlobalActionsScreen(
                                 actions = rebootChoices,
                                 onActionClick = { action ->
                                     if (isActive(screen) && action in rebootChoices) {
-                                        confirmation = action
+                                        confirmOrPerform(action)
                                     }
                                 },
                                 onBack = dismissOrGoBack,

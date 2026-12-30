@@ -7924,6 +7924,14 @@ public final class Settings {
         public static final String SCREEN_OFF_ANIMATION = "screen_off_animation";
 
         /**
+         * Whether the power menu asks for a confirmation before a power off or a restart.
+         *   0 = disabled
+         *   1 = enabled (default)
+         * @hide
+         */
+        public static final String POWER_MENU_CONFIRMATION = "power_menu_confirmation";
+
+        /**
          * @hide
          */
         public static final String MEDIA_WAVEFORM_SEEKBAR = "media_waveform_seekbar";
