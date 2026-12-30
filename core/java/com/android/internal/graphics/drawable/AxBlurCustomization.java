@@ -215,18 +215,17 @@ public final class AxBlurCustomization {
                 tenths(RIM_GLASS_EDGE_POW, DEFAULT_RIM_GLASS_EDGE_POW_TENTHS, 5, 80));
     }
 
-    /** The soft glass follows the accent of the wallpaper until the user picks a color. */
+    /**
+     * The soft glass follows the accent of the wallpaper until the user picks a color. The color
+     * picker stores the default as soon as it is shown, so the default is not a picked color.
+     */
     private int readRimColor(int style) {
-        final int fallback;
-        if (style == RIM_STYLE_SOFT_GLASS) {
-            final boolean night = (mContext.getResources().getConfiguration().uiMode
-                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            fallback = mContext.getColor(night
-                    ? android.R.color.system_accent1_200 : android.R.color.system_accent1_500);
-        } else {
-            fallback = DEFAULT_RIM_COLOR;
-        }
-        return Settings.Global.getInt(mResolver, RIM_COLOR, fallback);
+        final int color = Settings.Global.getInt(mResolver, RIM_COLOR, DEFAULT_RIM_COLOR);
+        if (style != RIM_STYLE_SOFT_GLASS || color != DEFAULT_RIM_COLOR) return color;
+        final boolean night = (mContext.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return mContext.getColor(night
+                ? android.R.color.system_accent1_200 : android.R.color.system_accent1_500);
     }
 
     private float percent(String key, int fallback) {
@@ -318,10 +317,22 @@ public final class AxBlurCustomization {
 
         /** The same rim in another color, for surfaces that have a color of their own. */
         public Rim withColor(int newColor) {
-            if (newColor == color) return this;
-            return new Rim(enabled, newColor, strength, topAlpha, bottomAlpha, sideAlpha,
+            return withColor(newColor, strength);
+        }
+
+        public Rim withColor(int newColor, float newStrength) {
+            if (newColor == color && newStrength == strength) return this;
+            return new Rim(enabled, newColor, newStrength, topAlpha, bottomAlpha, sideAlpha,
                     edgeWidthDp, glowDepthDp, glowAlpha, cornerWidthScale, cornerAlphaScale,
                     cornerTaperPower, style, lightAngleDeg, lightIntensity,
+                    oppositeLightIntensity, lightAngleRange, glassEdgeWidthDp, glassEdgePower);
+        }
+
+        /** The same rim with a wider or thinner line. */
+        public Rim withWidthScale(float scale) {
+            return new Rim(enabled, color, strength, topAlpha, bottomAlpha, sideAlpha,
+                    edgeWidthDp * scale, glowDepthDp, glowAlpha, cornerWidthScale,
+                    cornerAlphaScale, cornerTaperPower, style, lightAngleDeg, lightIntensity,
                     oppositeLightIntensity, lightAngleRange, glassEdgeWidthDp, glassEdgePower);
         }
 

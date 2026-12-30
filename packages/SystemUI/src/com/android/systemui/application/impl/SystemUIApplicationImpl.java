@@ -464,6 +464,8 @@ public class SystemUIApplicationImpl extends SystemUIApplication implements
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        // Tell the registered component callbacks too, the glass rim takes its color again there.
+        super.onConfigurationChanged(newConfig);
         if (mServicesStarted) {
             ConfigurationForwarder configForwarder = mSysUIComponent.getConfigurationForwarder();
             if (Trace.isEnabled()) {

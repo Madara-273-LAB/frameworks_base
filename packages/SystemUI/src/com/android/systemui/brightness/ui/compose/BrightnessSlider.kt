@@ -137,6 +137,7 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQsTileAccent
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import com.android.systemui.utils.PolicyRestriction
@@ -804,7 +805,7 @@ private fun drawAutoBrightnessButton(
             .clip(autoIconShape)
             .qsTileBorder(
                 surface =
-                    if (autoMode) MaterialTheme.colorScheme.primary
+                    if (autoMode) rememberQsTileAccent().background
                     else CustomColorScheme.current.qsTileColor,
                 content = iconTint,
                 shape = autoIconShape,

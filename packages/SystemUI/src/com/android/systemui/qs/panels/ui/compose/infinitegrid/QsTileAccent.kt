@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.android.internal.graphics.ColorUtils
+import com.android.internal.graphics.drawable.AxBlurCustomization
 
 private const val DEFAULT_CUSTOM_COLOR = 0xFF3A6EA5.toInt()
 private const val DEFAULT_DARKENING = 12
@@ -44,6 +46,11 @@ private const val MIN_CONTRAST = 4.5
 private const val MIN_BORDER_CONTRAST = 1.5
 private const val BORDER_ALPHA = 0.32f
 private const val RIM_LIGHTENING = 0.5f
+private const val FILLED_RIM_LIGHTENING = 0.9f
+private const val FILLED_RIM_STRENGTH = 1.6f
+// Tiles are small, so their line is a touch thinner than on the large surfaces.
+private const val TILE_RIM_WIDTH = 0.9f
+private const val DEFAULT_RIM_STRENGTH = 0.6f
 private val BorderWidth = 0.75.dp
 
 /** Colors of an active Quick Settings tile. [content] stays readable on the whole background. */
@@ -100,9 +107,25 @@ internal fun Modifier.qsTileBorder(surface: Color, content: Color, shape: Shape)
     val accent = if (custom) Color(customColor).copy(alpha = 1f) else scheme.primary
     val opaqueSurface = surface.compositeOver(scheme.surfaceContainerHigh).copy(alpha = 1f)
     val contrast = ColorUtils.calculateContrast(accent.toArgb(), opaqueSurface.toArgb())
-    val rim = rememberSystemRim()
-    if (rim.enabled) {
+    val systemRim = rememberSystemRim()
+    if (systemRim.enabled) {
+        val rim = remember(systemRim) { systemRim.withWidthScale(TILE_RIM_WIDTH) }
         val rimColor = if (custom) accent else Color(rim.color)
+        if (
+            rim.style == AxBlurCustomization.RIM_STYLE_SOFT_GLASS &&
+                surface.copy(alpha = 1f) == rememberQsTileAccent().background.copy(alpha = 1f)
+        ) {
+            // The accent would vanish on itself, so a filled tile gets a bright edge and some depth.
+            val light = lerp(rimColor, Color.White, FILLED_RIM_LIGHTENING)
+            return qsGlassRim(
+                rim.withColor(
+                    light.copy(alpha = light.alpha * content.alpha).toArgb(),
+                    (rim.strength * FILLED_RIM_STRENGTH).coerceAtMost(1f),
+                ),
+                shape,
+                depth = (rim.strength / DEFAULT_RIM_STRENGTH).coerceAtMost(1f) * content.alpha,
+            )
+        }
         val rimContrast =
             ColorUtils.calculateContrast(rimColor.copy(alpha = 1f).toArgb(), opaqueSurface.toArgb())
         val visible =
