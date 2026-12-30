@@ -94,6 +94,7 @@ internal data class MatrixxPanel(
     val showAuto: Boolean,
     val useStockMedia: Boolean,
     val compactMedia: Boolean,
+    val mediaStyle: Int,
     val isMediaVisible: Boolean,
     val isPreview: Boolean = false,
 )
@@ -107,7 +108,9 @@ internal fun matrixxMediaHeight(width: Dp, panel: MatrixxPanel): Dp {
     if (panel.useStockMedia) return 52.dp
     val halfWidth = (width - MatrixxControlSpacing) / 2
     return if (panel.compactMedia) {
-        (halfWidth * 0.8f).coerceIn(132.dp, 154.dp)
+        // The tile stacks the cover, the text and the buttons, it needs a little more room.
+        val lowest = if (panel.mediaStyle == MATRIXX_MEDIA_STYLE_TILE) 150.dp else 132.dp
+        (halfWidth * 0.8f).coerceIn(lowest, 154.dp)
     } else {
         halfWidth.coerceIn(148.dp, 196.dp)
     }

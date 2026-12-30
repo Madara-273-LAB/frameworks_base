@@ -166,6 +166,7 @@ import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.IosControlPanel
 import com.android.systemui.qs.panels.ui.compose.LocalMatrixxPanel
 import com.android.systemui.qs.panels.ui.compose.LocalQsMediaArtwork
+import com.android.systemui.qs.panels.ui.compose.MATRIXX_MEDIA_STYLE_TILE
 import com.android.systemui.qs.panels.ui.compose.MatrixxBottomBrightness
 import com.android.systemui.qs.panels.ui.compose.MatrixxPanel
 import com.android.systemui.qs.panels.ui.compose.QsMediaArtwork
@@ -1073,6 +1074,12 @@ constructor(
                 it.contentResolver, "qs_compact_media_player_mode", 1, user.identifier,
             ) != 0
         }
+        val mediaStyle = rememberObservedSetting("qs_matrixx_media_style", MATRIXX_MEDIA_STYLE_TILE) {
+            Settings.System.getIntForUser(
+                it.contentResolver, "qs_matrixx_media_style", MATRIXX_MEDIA_STYLE_TILE,
+                user.identifier,
+            )
+        }
         return MatrixxPanel(
             brightness = brightness,
             audio = audioVolumeInteractor,
@@ -1081,6 +1088,7 @@ constructor(
             showAuto = settings.showAuto,
             useStockMedia = useStockMedia,
             compactMedia = compactMedia,
+            mediaStyle = mediaStyle,
             isMediaVisible = viewModel.isQsFullyExpanded &&
                 viewModel.isQsVisibleAndAnyShadeExpanded && !viewModel.isEditing,
         )

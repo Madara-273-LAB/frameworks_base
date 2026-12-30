@@ -838,6 +838,9 @@
     <string name="accessibility_brightness">Display brightness</string>
     <string name="qs_matrixx_auto_brightness">Adaptive brightness</string>
     <string name="qs_matrixx_no_media">Nothing playing</string>
+    <string name="qs_matrixx_last_played">Last played</string>
+    <string name="qs_matrixx_resume">Resume</string>
+    <string name="qs_matrixx_open_player">Open player</string>
 
     <!-- Content description for AV chip when camera is in use.-->
     <string name="accessibility_camera_in_use">Camera in use</string>
