@@ -26,6 +26,7 @@
 #include <gui/ISurfaceComposer.h>
 #include <gui/SurfaceComposerClient.h>
 #include <gui/SyncScreenCaptureListener.h>
+#include <limits.h>
 #include <linux/fb.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,8 +117,12 @@ static uint32_t dataSpaceToInt(ui::Dataspace d) {
 }
 
 static status_t notifyMediaScanner(const char* fileName) {
+    // The URI needs the full path, a relative one makes the scanner walk the root.
+    char path[PATH_MAX];
+    if (realpath(fileName, path) == nullptr) return BAD_VALUE;
+
     std::string filePath("file://");
-    filePath.append(fileName);
+    filePath.append(path);
     char* cmd[] = {(char*)"am", (char*)"broadcast",
                    (char*)"-a", (char*)"android.intent.action.MEDIA_SCANNER_SCAN_FILE",
                    (char*)"-d", &filePath[0],
