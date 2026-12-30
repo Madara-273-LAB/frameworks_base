@@ -101,7 +101,7 @@ fun SliderTrack(
         } else {
             VolumeGradient(
                 MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.secondary
+                MaterialTheme.colorScheme.tertiary
             )
         }
     val gradientEnabled = rememberVolumeGradientEnabled()
@@ -323,8 +323,11 @@ fun rememberGradientCustomColors(): VolumeGradient {
         }
     }
 
-    val start = if (startInt != 0) Color(startInt) else MaterialTheme.colorScheme.primary
-    val end = if (endInt != 0) Color(endInt) else MaterialTheme.colorScheme.secondary
+    // Two equal colors are no gradient: they were stored without anyone picking them.
+    val picked = startInt != endInt
+    val scheme = MaterialTheme.colorScheme
+    val start = if (picked && startInt != 0) Color(startInt) else scheme.primary
+    val end = if (picked && endInt != 0) Color(endInt) else scheme.tertiary
 
     return VolumeGradient(startColor = start, endColor = end)
 }

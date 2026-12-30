@@ -617,10 +617,12 @@ fun TileContainer(
                     interactionSource = interactionSource,
                 )
                 .tileTestTag(iconOnly)
-                .thenIf(!classicStyle && (!isDualTarget || iconOnly)) {
+                .thenIf(
+                    !classicStyle && (!isDualTarget || iconOnly || colors.tileGradient != null)
+                ) {
                     Modifier
                         .drawBehind {
-                            val brush = colors.iconBackgroundGradient
+                            val brush = colors.tileGradient ?: colors.iconBackgroundGradient
                             if (brush != null) {
                                 drawRect(brush = brush)
                             }
@@ -728,6 +730,8 @@ data class TileColors(
     val secondaryLabel: Color,
     val icon: Color,
     val iconBackgroundGradient: Brush? = null,
+    /** Covers the whole tile, also when only its icon is a separate target. */
+    val tileGradient: Brush? = null,
     val outline: Color,
 )
 
@@ -821,8 +825,11 @@ internal fun rememberGradientCustomColors(): Pair<Color, Color> {
             UserHandle.USER_CURRENT
         )
     }
-    val start = if (startInt != 0) Color(startInt) else MaterialTheme.colorScheme.primary
-    val end = if (endInt != 0) Color(endInt) else MaterialTheme.colorScheme.secondary
+    // Two equal colors are no gradient: they were stored without anyone picking them.
+    val picked = startInt != endInt
+    val scheme = MaterialTheme.colorScheme
+    val start = if (picked && startInt != 0) Color(startInt) else scheme.primary
+    val end = if (picked && endInt != 0) Color(endInt) else scheme.tertiary
     return start to end
 }
 
@@ -903,7 +910,7 @@ private object TileDefaults {
     @Composable
     fun activeDualTargetTileColors(): TileColors {
         val isSingleToneStyle = rememberIsSingleToneStyle()
-        val accent = rememberQsTileAccent(!isSingleToneStyle && rememberQsGradient())
+        val accent = rememberQsTileAccent(rememberQsGradient())
 
         return if (isSingleToneStyle) {
             TileColors(
@@ -912,6 +919,7 @@ private object TileDefaults {
                 label = accent.content,
                 secondaryLabel = accent.content,
                 icon = accent.content,
+                tileGradient = accent.gradient,
                 outline = accent.background,
             )
         } else {

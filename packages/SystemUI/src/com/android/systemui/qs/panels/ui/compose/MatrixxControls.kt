@@ -270,7 +270,7 @@ internal fun MatrixxVolumeSlider(
                     val custom = rememberGradientCustomColors()
                     listOf(custom.startColor, custom.endColor)
                 } else {
-                    listOf(colors.primary, colors.secondary)
+                    listOf(colors.primary, colors.tertiary)
                 }
             if (vertical) Brush.verticalGradient(stops.asReversed()) else Brush.horizontalGradient(stops)
         } else null

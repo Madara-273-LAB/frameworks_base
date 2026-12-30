@@ -77,7 +77,7 @@ internal fun rememberQsTileAccent(useGradient: Boolean = false): QsTileAccent {
             !useGradient -> null
             rememberGradientColorMode() == 1 -> rememberGradientCustomColors().toList()
             custom -> listOf(base, lerp(base, Color.White, 0.25f))
-            else -> listOf(scheme.primary, scheme.secondary)
+            else -> listOf(scheme.primary, scheme.tertiary)
         }?.map { lerp(it, Color.Black, darkening) }
 
     val alpha = 1f - rememberQsTileTransparency() * ACTIVE_TRANSPARENCY
