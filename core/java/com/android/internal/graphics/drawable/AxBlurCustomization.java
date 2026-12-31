@@ -50,6 +50,8 @@ public final class AxBlurCustomization {
     /** A thin line that is bright towards the light and fades along the outline. */
     public static final int RIM_STYLE_SOFT_GLASS = 2;
 
+    /** The strength of the glass of menus, dialogs and toasts. */
+    public static final float DEFAULT_RADIUS_DP = 30f;
     public static final int DEFAULT_RIM_COLOR = 0xffffffff;
     public static final int DEFAULT_RIM_STRENGTH = 60;
     public static final int DEFAULT_RIM_TOP_ALPHA = 14;
@@ -119,6 +121,12 @@ public final class AxBlurCustomization {
         return sInstance;
     }
 
+    /** The glass of menus, dialogs and toasts while the user has not picked a tint. */
+    public static int getDefaultSurfaceColor(Context context) {
+        final int color = context.getColor(com.android.internal.R.color.surface_effect_0);
+        return (color >>> 24) < 0xff ? color : (color & 0x00ffffff) | 0x99000000;
+    }
+
     public State getState() {
         if (!mObserving) mState = readState();
         return mState;
@@ -182,9 +190,9 @@ public final class AxBlurCustomization {
         final int alpha = tintEnabled
                 ? Math.max(0, Math.min(100, Settings.Global.getInt(mResolver, TINT_ALPHA, 50))) : 0;
         final float radius = radiusEnabled
-                ? Settings.Global.getFloat(mResolver, RADIUS_DP, 34f) : 0f;
+                ? Settings.Global.getFloat(mResolver, RADIUS_DP, DEFAULT_RADIUS_DP) : 0f;
         return new State(tintEnabled, mode, color, alpha, radiusEnabled,
-                Float.isFinite(radius) ? Math.max(0f, Math.min(60f, radius)) : 34f,
+                Float.isFinite(radius) ? Math.max(0f, Math.min(60f, radius)) : DEFAULT_RADIUS_DP,
                 readRim());
     }
 

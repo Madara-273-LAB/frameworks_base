@@ -46,10 +46,7 @@ import java.util.function.Consumer;
 
 /** @hide */
 public final class AxDialogBlurController {
-    private static final String BLUR_RADIUS = "system_blur_radius";
-    private static final float MAX_BLUR_RADIUS_DP = 34f;
     private static final int SURFACE_ALPHA = 0x8A;
-    private static final int DARK_SURFACE_ALPHA = 0xCC;
     private static final String[] BLUR_EXCLUDED_PACKAGES = {
             "com.google.android.inputmethod.latin",
 	    "com.google.android.projection.gearhead",
@@ -158,8 +155,6 @@ public final class AxDialogBlurController {
         mResolver.registerContentObserver(
                 Settings.Global.getUriFor(Settings.Global.DISABLE_WINDOW_BLURS), false,
                 observers.mSettingsObserver);
-        mResolver.registerContentObserver(Settings.Secure.getUriFor(BLUR_RADIUS), false,
-                observers.mSettingsObserver);
         mResolver.registerContentObserver(
                 Settings.System.getUriFor(Settings.System.DIALOG_BLUR_ENABLED), false,
                 observers.mSettingsObserver);
@@ -251,13 +246,10 @@ public final class AxDialogBlurController {
                         defaultDisabled) == 0
                 && Settings.System.getInt(mResolver, Settings.System.DIALOG_BLUR_ENABLED, 0) != 0;
         mBlurEnabled = enabled;
-        final float maxRadius = MAX_BLUR_RADIUS_DP
+        final float defaultRadius = AxBlurCustomization.DEFAULT_RADIUS_DP
                 * mContext.getResources().getDisplayMetrics().density;
-        final float radius = Settings.Secure.getFloat(mResolver, BLUR_RADIUS, maxRadius);
-        final float originalRadius = Float.isFinite(radius)
-                ? Math.max(0f, Math.min(radius, maxRadius)) : maxRadius;
         mRadius = enabled
-                ? Math.round(mCustomizationState.resolveRadius(mContext, originalRadius)) : 0;
+                ? Math.round(mCustomizationState.resolveRadius(mContext, defaultRadius)) : 0;
     }
 
     private void updateBackgrounds() {
@@ -410,14 +402,10 @@ public final class AxDialogBlurController {
                 mBlur.setBounds(surfaceBounds);
                 mBlur.setBlurRadius(mRadius);
                 final Context context = mView.getContext();
-                final boolean darkDialog = mWindow != null
-                        && (context.getResources().getConfiguration().uiMode
-                                & Configuration.UI_MODE_NIGHT_MASK)
-                                == Configuration.UI_MODE_NIGHT_YES;
-                // Use the Settings wallpaper palette on dark dialogs in system apps.
-                final int defaultTint = darkDialog
-                        ? (context.getColor(android.R.color.system_background_dark) & 0x00ffffff)
-                                | (DARK_SURFACE_ALPHA << 24)
+                // The same glass as the menus of the launcher.
+                final boolean glass = usesDefaultGlass(context, surface);
+                final int defaultTint = glass
+                        ? AxBlurCustomization.getDefaultSurfaceColor(context)
                         : Color.TRANSPARENT;
                 mBlur.setColor(mCustomizationState.resolveTint(context, defaultTint));
                 final float windowAlpha =
@@ -434,7 +422,7 @@ public final class AxDialogBlurController {
                     mBlur.setCornerRadius(cornerRadius);
                 }
                 mBlur.draw(canvas);
-                if (!mCustomizationState.tintEnabled && !darkDialog) {
+                if (!mCustomizationState.tintEnabled && !glass) {
                     drawThemeSurface(canvas, background, surface);
                 }
             } else {
@@ -459,6 +447,23 @@ public final class AxDialogBlurController {
             } else {
                 mRimPainter = null;
             }
+        }
+
+        /** A surface that goes against the theme keeps its color, its text was made for it. */
+        private boolean usesDefaultGlass(Context context, Drawable surface) {
+            final boolean night = (context.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            if (night && mWindow != null) return true;
+            int color = Color.TRANSPARENT;
+            if (surface instanceof ColorDrawable) {
+                color = ((ColorDrawable) surface).getColor();
+            } else if (surface instanceof GradientDrawable) {
+                final ColorStateList fill = ((GradientDrawable) surface).getColor();
+                if (fill != null) {
+                    color = fill.getColorForState(surface.getState(), fill.getDefaultColor());
+                }
+            }
+            return Color.alpha(color) != 0 && (Color.luminance(color) > 0.5f) != night;
         }
 
         private void drawThemeSurface(Canvas canvas, Drawable background, Drawable surface) {
