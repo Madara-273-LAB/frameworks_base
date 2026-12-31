@@ -83,6 +83,16 @@ public final class CapsuleRingRenderer implements RingViewRenderer {
         canvas.drawPath(mWorkPath, paint);
     }
 
+    /** Both ways up from the middle of the bottom side. */
+    public void drawFromBottom(Canvas canvas, float fraction, Paint paint) {
+        if (mTotalLength == 0f || fraction <= 0f) return;
+        if (fraction >= 1f) { drawFullRing(canvas, paint); return; }
+        final float half = mTotalLength / 2f;
+        mWorkPath.reset();
+        mMeasure.getSegment(half - fraction * half, half + fraction * half, mWorkPath, true);
+        canvas.drawPath(mWorkPath, paint);
+    }
+
     @Override
     public void drawSegmented(Canvas canvas,
                               int segments, float gapDeg, float arcDeg,

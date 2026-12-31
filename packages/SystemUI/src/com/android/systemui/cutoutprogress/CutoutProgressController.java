@@ -222,6 +222,10 @@ public class CutoutProgressController implements CoreStartable {
 
         params.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        // Tells the ring whether the status bar with the island is visible below this window.
+        params.receiveInsetsIgnoringZOrder = true;
+        // Those bars must not move the window, the ring is placed in display coordinates.
+        params.setFitInsetsTypes(0);
         params.setTitle("CutoutProgressOverlay");
 
         WindowManager wm = mContext.getSystemService(WindowManager.class);

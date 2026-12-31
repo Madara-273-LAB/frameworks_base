@@ -29,6 +29,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
@@ -37,6 +38,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.animation.LinearInterpolator;
 
+import com.android.systemui.cutoutprogress.DynamicIslandOutline;
 import com.android.systemui.cutoutprogress.CutoutProgressSettings;
 
 import java.util.Objects;
@@ -114,6 +116,12 @@ public final class CutoutRingView extends View {
 
     private boolean mMusicPlaying  = false;
     private float mMusicFraction = 0f;
+
+    private static final long INDICATOR_FADE_MS = 350L;
+    private final CapsuleRingRenderer mIslandRenderer = new CapsuleRingRenderer();
+    private boolean mStatusBarVisible = true;
+    private boolean mIndicatorShown = false;
+    private long mIndicatorShownMs = 0L;
 
     private int sCfgRingColorMode;
     private int sCfgRingColor;
@@ -537,12 +545,16 @@ public final class CutoutRingView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        DynamicIslandOutline.setListener(this::invalidate);
         refreshDensity();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        DynamicIslandOutline.setListener(null);
+        DynamicIslandOutline.reportIndicator(false);
+        mIndicatorShown = false;
         removeCallbacks(mBurnInHide);
         mAnim.cancelGeometryPreview();
         if (mAnim.isDynamicPreviewActive()) {
@@ -577,6 +589,7 @@ public final class CutoutRingView extends View {
 
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        mStatusBarVisible = insets.isVisible(WindowInsets.Type.statusBars());
         mCutoutPath.reset();
         mHasCutout = false;
 
@@ -625,14 +638,45 @@ public final class CutoutRingView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (!mHasCutout) return;
+        final boolean shown = drawIndicator(canvas);
+        if (mIndicatorShown != shown) {
+            mIndicatorShown = shown;
+            post(() -> DynamicIslandOutline.reportIndicator(mIndicatorShown));
+        }
+    }
+
+    /** How much of the dynamic island is there for the ring to run around. */
+    private float islandPresence() {
+        return mStatusBarVisible ? DynamicIslandOutline.getPresence() : 0f;
+    }
+
+    private RingViewRenderer renderer() {
+        return islandPresence() > 0f ? mIslandRenderer : mRenderer;
+    }
+
+    /** Stretches the ring from the camera to the whole island. */
+    private void wrapIsland(RectF ring) {
+        final float presence = islandPresence();
+        if (presence <= 0f) return;
+        final RectF island = DynamicIslandOutline.getBounds();
+        final float inset = sCfgStrokeDp * mDp / 2f;
+        ring.set(
+                ring.left + (island.left + inset - ring.left) * presence,
+                ring.top + (island.top + inset - ring.top) * presence,
+                ring.right + (island.right - inset - ring.right) * presence,
+                ring.bottom + (island.bottom - inset - ring.bottom) * presence);
+    }
+
+    /** @return whether anything is shown */
+    private boolean drawIndicator(Canvas canvas) {
+        if (!mHasCutout) return false;
 
         if (mAnim.isErrorAnimating) {
             computeArcBounds();
-            mRenderer.updateBounds(mArcBounds);
+            renderer().updateBounds(mArcBounds);
             mErrorPaint.setAlpha((int)(mAnim.errorAlpha * 255));
-            mRenderer.drawFullRing(canvas, mErrorPaint);
-            return;
+            renderer().drawFullRing(canvas, mErrorPaint);
+            return true;
         }
 
         int effectivePct = mAnim.isGeometryPreviewActive() ? 100
@@ -652,14 +696,26 @@ public final class CutoutRingView extends View {
         boolean showCharging = mIsCharging && sCfgChargingRing && !mAnim.isFinishAnimating
                 && !mAnim.isErrorAnimating && effectivePct == 0 && mProgress == 0;
 
-        boolean showBatteryIndicator = mIsBatteryIndicatorActive && !mIsCharging
+        // The battery level is always there, so it makes way for the music.
+        boolean showBatteryIndicator = mIsBatteryIndicatorActive && !mIsCharging && !mMusicPlaying
                 && !mAnim.isFinishAnimating && !mAnim.isErrorAnimating
                 && effectivePct == 0 && mProgress == 0;
 
         boolean showMusicRing = mMusicPlaying && !shouldDraw
                 && !showCharging && !showBatteryIndicator;
 
-        if (!shouldDraw && !showCharging && !showBatteryIndicator && !showMusicRing) return;
+        if (!shouldDraw && !showCharging && !showBatteryIndicator && !showMusicRing) return false;
+
+        // Fades in while the outline of the island fades out.
+        int fadeLayer = -1;
+        if (!mIndicatorShown) mIndicatorShownMs = SystemClock.uptimeMillis();
+        final long shownFor = SystemClock.uptimeMillis() - mIndicatorShownMs;
+        if (islandPresence() > 0f && shownFor < INDICATOR_FADE_MS) {
+            fadeLayer = canvas.saveLayerAlpha(0f, 0f, getWidth(),
+                    DynamicIslandOutline.getBounds().bottom * 2f,
+                    (int) (255 * shownFor / INDICATOR_FADE_MS));
+            postInvalidateOnAnimation();
+        }
 
         if (!shouldDraw) {
             if (showCharging) {
@@ -669,11 +725,13 @@ public final class CutoutRingView extends View {
             } else if (showMusicRing) {
                 drawMusicRing(canvas);
             }
-            return;
+            if (fadeLayer != -1) canvas.restoreToCount(fadeLayer);
+            return true;
         }
 
         if (mAnim.displayScale != 1f) {
             mScaledPath.computeBounds(mArcBounds, true);
+            wrapIsland(mArcBounds);
             canvas.save();
             canvas.scale(mAnim.displayScale, mAnim.displayScale,
                     mArcBounds.centerX(), mArcBounds.centerY());
@@ -714,17 +772,17 @@ public final class CutoutRingView extends View {
                 || mAnim.isDynamicPreviewActive();
 
         if (sCfgBgRing && !mAnim.isFinishAnimating && isActive) {
-            mRenderer.updateBounds(mArcBounds);
+            renderer().updateBounds(mArcBounds);
             mBgPaint.setAlpha((int)(sCfgBgOpacity * 255 / 100 * mAnim.displayAlpha));
-            mRenderer.drawFullRing(canvas, mBgPaint);
+            renderer().drawFullRing(canvas, mBgPaint);
         }
 
-        mRenderer.updateBounds(mArcBounds);
+        renderer().updateBounds(mArcBounds);
         if (mAnim.isFinishAnimating) {
             drawFinish(canvas, mAnimPaint);
         } else {
             float sweep = eased(effectivePct, sCfgEasing);
-            mRenderer.drawProgress(canvas, sweep, sCfgClockwise, mAnimPaint);
+            renderer().drawProgress(canvas, sweep, sCfgClockwise, mAnimPaint);
 
             if (isActive) drawLabels(canvas, effectivePct, activeRingColor);
         }
@@ -733,6 +791,7 @@ public final class CutoutRingView extends View {
                 && (mDownloadCount > 1 || mAnim.isGeometryPreviewActive());
         if (showBadge) {
             mScaledPath.computeBounds(mArcBounds, true);
+            wrapIsland(mArcBounds);
             float badgeCx = mArcBounds.centerX() + sCfgBadgeOffXDp * mDp;
             float badgeTop = mArcBounds.bottom + 4f * mDp + sCfgBadgeOffYDp * mDp;
             int badgeN = mAnim.isGeometryPreviewActive() ? 3 : mDownloadCount;
@@ -740,30 +799,32 @@ public final class CutoutRingView extends View {
         }
 
         if (mAnim.displayScale != 1f) canvas.restore();
+        if (fadeLayer != -1) canvas.restoreToCount(fadeLayer);
+        return true;
     }
 
     private void drawMusicRing(Canvas canvas) {
         computeArcBounds();
-        mRenderer.updateBounds(mArcBounds);
+        renderer().updateBounds(mArcBounds);
 
         if (sCfgBgRing) {
             mBgPaint.setAlpha(sCfgBgOpacity * 255 / 100);
-            mRenderer.drawFullRing(canvas, mBgPaint);
+            renderer().drawFullRing(canvas, mBgPaint);
         }
 
         mMusicPaint.setAlpha(sCfgMusicOpacity * 255 / 100);
-        mRenderer.drawProgress(canvas, mMusicFraction, sCfgMusicClockwise, mMusicPaint);
+        renderer().drawProgress(canvas, mMusicFraction, sCfgMusicClockwise, mMusicPaint);
     }
 
     private void drawChargingRing(Canvas canvas) {
         computeArcBounds();
-        mRenderer.updateBounds(mArcBounds);
+        renderer().updateBounds(mArcBounds);
 
         int baseAlpha = sCfgOpacity * 255 / 100;
 
         if (sCfgBgRing) {
             mBgPaint.setAlpha(sCfgBgOpacity * 255 / 100);
-            mRenderer.drawFullRing(canvas, mBgPaint);
+            renderer().drawFullRing(canvas, mBgPaint);
         }
 
         int levelColor = chargingColor(mChargingDisplayPct);
@@ -779,25 +840,29 @@ public final class CutoutRingView extends View {
 
     private void drawBatteryIndicatorRing(Canvas canvas) {
         computeArcBounds();
-        mRenderer.updateBounds(mArcBounds);
+        renderer().updateBounds(mArcBounds);
 
         int baseAlpha = sCfgOpacity * 255 / 100;
 
         if (sCfgBgRing) {
             mBgPaint.setAlpha(sCfgBgOpacity * 255 / 100);
-            mRenderer.drawFullRing(canvas, mBgPaint);
+            renderer().drawFullRing(canvas, mBgPaint);
         }
 
         int levelColor = chargingColor(mBatteryDisplayPct);
         applyStroke(mChargingPaint, levelColor, sCfgStrokeDp * mDp, baseAlpha);
 
         float fraction = mBatteryDisplayPct / 100f;
-        mRenderer.drawProgress(canvas, fraction, true /* clockwise */, mChargingPaint);
+        renderer().drawProgress(canvas, fraction, true /* clockwise */, mChargingPaint);
     }
 
     private void drawSymmetricArc(Canvas canvas, float fraction, Paint paint) {
         if (fraction <= 0f) return;
         fraction = Math.min(fraction, 1f);
+        if (islandPresence() > 0f) {
+            mIslandRenderer.drawFromBottom(canvas, fraction, paint);
+            return;
+        }
         float sweep = fraction * 180f;
 
         canvas.drawArc(mArcBounds, 90f - sweep, sweep, false, paint);
@@ -812,14 +877,14 @@ public final class CutoutRingView extends View {
 
     private void drawFinish(Canvas canvas, Paint paint) {
         if ("segmented".equals(sCfgFinishStyle)) {
-            mRenderer.drawSegmented(canvas,
+            renderer().drawSegmented(canvas,
                     OverlayAnimationHelper.SEGMENT_COUNT,
                     OverlayAnimationHelper.SEGMENT_GAP_DEG,
                     OverlayAnimationHelper.SEGMENT_ARC_DEG,
                     mAnim.segmentHighlight,
                     paint, mShinePaint, mAnim.displayAlpha);
         } else {
-            mRenderer.drawFullRing(canvas, paint);
+            renderer().drawFullRing(canvas, paint);
         }
     }
 
@@ -897,6 +962,7 @@ public final class CutoutRingView extends View {
             halfH = halfBase * sCfgScaleY;
         }
         mArcBounds.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        wrapIsland(mArcBounds);
     }
 
     private void rotateOffset(float dx, float dy) {
