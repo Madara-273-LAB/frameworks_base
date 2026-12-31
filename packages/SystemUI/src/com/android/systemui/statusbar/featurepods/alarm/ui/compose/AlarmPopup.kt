@@ -22,124 +22,57 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.Icon as StatusBarIcon
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.featurepods.alarm.shared.model.AlarmPopupModel
-import com.android.systemui.statusbar.featurepods.popups.shared.model.PopupActionModel
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandAccents
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupActionChips
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupSurface
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.pressScale
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCard
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardSubtitle
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardValue
 
-private val PopupShape = RoundedCornerShape(32.dp)
-
-/** Expanded next alarm card surfaced in the dynamic island. */
+/** Expanded card of an alarm that is about to ring, rings or is snoozed. */
 @Composable
-fun AlarmPopup(
-    model: AlarmPopupModel,
-    modifier: Modifier = Modifier,
-) {
+fun AlarmPopup(model: AlarmPopupModel, modifier: Modifier = Modifier) {
     val accent = IslandAccents.Alarm
-
     val pulse = rememberInfiniteTransition(label = "alarm_pulse")
-    val pulseScale by pulse.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "alarm_scale",
-    )
-
-    PopupSurface(
-        shape = PopupShape,
-        modifier =
-            modifier
-                .widthIn(min = 300.dp, max = 360.dp)
-                .pressScale(enabled = model.onOpen != null, pressedScale = 0.97f) {
-                    model.onOpen?.invoke()
-                },
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IslandGlyphBadge(accent = accent) {
-                    StatusBarIcon(
-                        icon =
-                            Icon.Resource(
-                                resId = R.drawable.ic_dynamic_island_alarm,
-                                contentDescription =
-                                    ContentDescription.Resource(R.string.status_bar_alarm),
-                            ),
-                        modifier =
-                            Modifier.size(22.dp).graphicsLayer {
-                                scaleX = pulseScale
-                                scaleY = pulseScale
-                            },
-                        tint = accent,
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = model.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = model.dayText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.72f),
-                    )
-                }
-            }
-
-            Text(
-                text = model.fullTimeText,
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-            )
-
-            PopupActionChips(
-                actions =
-                    buildList {
-                        model.actions.forEach(::add)
-                        model.onOpen?.let {
-                            add(
-                                PopupActionModel(
-                                    label = stringResource(R.string.dynamic_island_open_clock_action),
-                                    onClick = it,
-                                )
-                            )
-                        }
+    val scale by
+        pulse.animateFloat(
+            initialValue = 0.95f,
+            targetValue = 1.06f,
+            animationSpec =
+                infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "alarm_scale",
+        )
+    IslandCard(
+        accent = accent,
+        modifier = modifier,
+        onOpen = model.onOpen,
+        actions = model.actions,
+        badge = {
+            StatusBarIcon(
+                icon =
+                    Icon.Resource(
+                        resId = R.drawable.ic_dynamic_island_alarm,
+                        contentDescription = ContentDescription.Resource(R.string.status_bar_alarm),
+                    ),
+                modifier =
+                    Modifier.size(22.dp).graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
                     },
-                accent = accent,
+                tint = accent,
             )
-        }
+        },
+    ) {
+        IslandCardValue(model.fullTimeText)
+        IslandCardSubtitle(listOf(model.title, model.dayText).distinct().joinToString(" · "))
     }
 }

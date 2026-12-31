@@ -17,8 +17,13 @@
 package com.android.systemui.statusbar.featurepods.popups.shared.model
 
 /** Lightweight action model for buttons shown inside expanded dynamic-island popups. */
+import androidx.annotation.DrawableRes
+
 data class PopupActionModel(
     val label: String,
     val onClick: () -> Unit,
     val emphasized: Boolean = false,
+    /** The picture of the button. Without one it shows [shortText]. */
+    @DrawableRes val icon: Int? = null,
+    val shortText: String? = null,
 )

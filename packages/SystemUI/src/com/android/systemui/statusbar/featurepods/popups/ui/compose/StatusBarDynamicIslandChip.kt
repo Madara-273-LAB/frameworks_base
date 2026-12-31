@@ -305,8 +305,9 @@ fun StatusBarDynamicIslandChip(
                 StatusContent(
                     text =
                         popupContent.model.elapsedTimeText
-                            ?: rememberElapsedDurationText(
-                                popupContent.model.baseElapsedRealtimeMs
+                            ?: rememberDurationText(
+                                popupContent.model.baseElapsedRealtimeMs,
+                                popupContent.model.isCountDown,
                             ),
                     color = chipContentColor,
                     showSwipeHint = pageCount > 1,
@@ -365,7 +366,10 @@ private fun UtilityStatusIslandChip(
                 }
             is PopupContentModel.Stopwatch ->
                 popupContent.model.elapsedTimeText
-                    ?: rememberElapsedDurationText(popupContent.model.baseElapsedRealtimeMs)
+                    ?: rememberDurationText(
+                        popupContent.model.baseElapsedRealtimeMs,
+                        popupContent.model.isCountDown,
+                    )
             is PopupContentModel.Alarm -> viewModel.chipText.orEmpty()
             is PopupContentModel.Flashlight -> viewModel.chipText.orEmpty()
             else -> ""
@@ -680,7 +684,8 @@ private fun islandChipAccentFor(content: PopupContentModel): Color? =
     when (content) {
         is PopupContentModel.Flashlight -> IslandAccents.Flashlight
         is PopupContentModel.Alarm -> IslandAccents.Alarm
-        is PopupContentModel.Stopwatch -> IslandAccents.Stopwatch
+        is PopupContentModel.Stopwatch ->
+            if (content.model.isCountDown) IslandAccents.Timer else IslandAccents.Stopwatch
         is PopupContentModel.ScreenRecord -> IslandAccents.Recording
         else -> null
     }
@@ -752,7 +757,8 @@ private fun CollapsedGlyphBadge(
                             scaleY = recScale
                             alpha = recAlpha
                         }
-                        is PopupContentModel.Stopwatch -> rotationZ = spin
+                        is PopupContentModel.Stopwatch ->
+                            if (!content.model.isCountDown) rotationZ = spin
                         is PopupContentModel.Alarm -> {
                             scaleX = breathe
                             scaleY = breathe

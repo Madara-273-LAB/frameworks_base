@@ -16,25 +16,11 @@
 
 package com.android.systemui.statusbar.featurepods.flashlight.ui.compose
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.common.ui.compose.Icon as StatusBarIcon
@@ -42,90 +28,44 @@ import com.android.systemui.res.R
 import com.android.systemui.statusbar.featurepods.flashlight.shared.model.FlashlightPopupModel
 import com.android.systemui.statusbar.featurepods.popups.shared.model.PopupActionModel
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandAccents
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupActionChips
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupSurface
-
-private val PopupShape = RoundedCornerShape(32.dp)
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCard
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardSubtitle
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardTitle
 
 /** Expanded flashlight card surfaced in the dynamic island. */
 @Composable
-fun FlashlightPopup(
-    model: FlashlightPopupModel,
-    modifier: Modifier = Modifier,
-) {
+fun FlashlightPopup(model: FlashlightPopupModel, modifier: Modifier = Modifier) {
     val accent = IslandAccents.Flashlight
-    PopupSurface(
-        shape = PopupShape,
-        modifier = modifier.widthIn(min = 280.dp, max = 340.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IslandGlyphBadge(accent = accent) {
-                    StatusBarIcon(
-                        icon =
-                            Icon.Resource(
-                                resId = R.drawable.ic_dynamic_island_flashlight,
-                                contentDescription =
-                                    ContentDescription.Resource(
-                                        R.string.quick_settings_flashlight_label
-                                    ),
-                            ),
-                        modifier = Modifier.size(22.dp),
-                        tint = accent,
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = stringResource(R.string.quick_settings_flashlight_label),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.size(6.dp).background(accent, CircleShape))
-                        Text(
-                            text = stringResource(R.string.dynamic_island_flashlight_enabled),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accent,
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text =
-                    model.levelPercent?.let {
-                        stringResource(
-                            R.string.quick_settings_flashlight_tile_level_percentage,
-                            it,
-                        )
-                    } ?: stringResource(R.string.dynamic_island_flashlight_short),
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-            )
-
-            PopupActionChips(
-                actions =
-                    listOf(
-                        PopupActionModel(
-                            label = stringResource(R.string.flashlight_dialog_turn_off),
-                            onClick = model.turnOff,
-                            emphasized = true,
-                        )
+    IslandCard(
+        accent = accent,
+        modifier = modifier,
+        actions =
+            listOf(
+                PopupActionModel(
+                    label = stringResource(R.string.flashlight_dialog_turn_off),
+                    onClick = model.turnOff,
+                    emphasized = true,
+                    icon = R.drawable.ic_dynamic_island_power,
+                )
+            ),
+        badge = {
+            StatusBarIcon(
+                icon =
+                    Icon.Resource(
+                        resId = R.drawable.ic_dynamic_island_flashlight,
+                        contentDescription =
+                            ContentDescription.Resource(R.string.quick_settings_flashlight_label),
                     ),
-                accent = accent,
+                modifier = Modifier.size(22.dp),
+                tint = accent,
             )
-        }
+        },
+    ) {
+        IslandCardTitle(stringResource(R.string.quick_settings_flashlight_label))
+        IslandCardSubtitle(
+            model.levelPercent?.let {
+                stringResource(R.string.quick_settings_flashlight_tile_level_percentage, it)
+            } ?: stringResource(R.string.dynamic_island_flashlight_enabled)
+        )
     }
 }

@@ -25,7 +25,12 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 
 @Composable
-fun rememberElapsedDurationText(baseElapsedRealtimeMs: Long): String {
+fun rememberElapsedDurationText(baseElapsedRealtimeMs: Long): String =
+    rememberDurationText(baseElapsedRealtimeMs, isCountDown = false)
+
+/** The time since the base, or until it. A timer that is over goes on below zero. */
+@Composable
+fun rememberDurationText(baseElapsedRealtimeMs: Long, isCountDown: Boolean): String {
     var now by remember(baseElapsedRealtimeMs) {
         mutableLongStateOf(android.os.SystemClock.elapsedRealtime())
     }
@@ -37,8 +42,13 @@ fun rememberElapsedDurationText(baseElapsedRealtimeMs: Long): String {
         }
     }
 
-    val elapsedSeconds = ((now - baseElapsedRealtimeMs).coerceAtLeast(0L) / 1000L)
-    return formatElapsedDuration(elapsedSeconds)
+    if (!isCountDown) {
+        return formatElapsedDuration((now - baseElapsedRealtimeMs).coerceAtLeast(0L) / 1000L)
+    }
+    val remaining = baseElapsedRealtimeMs - now
+    // Rounded up, a timer of a minute starts with 01:00.
+    return if (remaining >= 0L) formatElapsedDuration((remaining + 999L) / 1000L)
+    else "-" + formatElapsedDuration(-remaining / 1000L)
 }
 
 private fun formatElapsedDuration(totalSeconds: Long): String {

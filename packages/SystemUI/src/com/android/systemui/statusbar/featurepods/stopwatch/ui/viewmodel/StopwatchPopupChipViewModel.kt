@@ -18,10 +18,12 @@ package com.android.systemui.statusbar.featurepods.stopwatch.ui.viewmodel
 
 import android.app.Notification
 import android.content.Context
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.compose.runtime.getValue
 import com.android.systemui.ActivityIntentHelper
 import com.android.systemui.common.shared.model.ContentDescription
@@ -110,7 +112,9 @@ constructor(
                                     keyguardStateController = keyguardStateController,
                                 )
                             }
-                            .firstOrNull()
+                            .toList()
+                            // A paused one must not hide the one that runs.
+                            .let { models -> models.firstOrNull { it.isRunning } ?: models.firstOrNull() }
                     }
                     .map(::toPopupChipModel)
                     .combine(
@@ -158,27 +162,30 @@ private fun NotificationEntry.toStopwatchModel(
 
     val notification = sbn.notification
     val chronometer = extractChronometerSnapshot(context) ?: return null
-    if (chronometer.isCountDown) {
-        return null
-    }
+    val isCountDown = chronometer.isCountDown
+    // The flags do not tell it, not every clock app marks a running stopwatch as ongoing.
+    val running = chronometer.isStarted
+    val name =
+        if (isCountDown) R.string.dynamic_island_timer_title
+        else R.string.dynamic_island_stopwatch_title
 
     val appLabel = resolveAppLabel(context, sbn.packageName)
     val fallbackIcon =
         Icon.Resource(
-            resId = R.drawable.ic_dynamic_island_stopwatch,
-            contentDescription = ContentDescription.Resource(R.string.dynamic_island_stopwatch_title),
+            resId =
+                if (isCountDown) R.drawable.ic_dynamic_island_timer
+                else R.drawable.ic_dynamic_island_stopwatch,
+            contentDescription = ContentDescription.Resource(name),
         )
 
     return StopwatchPopupModel(
         icon = fallbackIcon,
-        title = context.getString(R.string.dynamic_island_stopwatch_title),
+        title = context.getString(name),
         subtitle = appLabel.takeUnless { it.isBlank() },
         baseElapsedRealtimeMs = chronometer.baseElapsedRealtimeMs,
-        isRunning = isRunning(notification),
+        isRunning = running,
         elapsedTimeText =
-            chronometer.elapsedText.takeUnless {
-                isRunning(notification) || chronometer.elapsedText.isBlank()
-            },
+            chronometer.elapsedText.takeUnless { running || chronometer.elapsedText.isBlank() },
         onOpen =
             sbn.notification.contentIntent.toActivityLaunchAction(
                 activityStarter = activityStarter,
@@ -186,8 +193,18 @@ private fun NotificationEntry.toStopwatchModel(
                 lockscreenUserManager = lockscreenUserManager,
                 keyguardStateController = keyguardStateController,
             ),
-        actions = notification.toStopwatchActions(context),
+        actions =
+            if (isCountDown) {
+                notification.toTimerActions(
+                    context,
+                    running,
+                    isOver = chronometer.baseElapsedRealtimeMs < SystemClock.elapsedRealtime(),
+                )
+            } else {
+                notification.toStopwatchActions(context, running)
+            },
         packageName = sbn.packageName,
+        isCountDown = isCountDown,
     )
 }
 
@@ -242,11 +259,23 @@ private fun NotificationEntry.extractChronometerSnapshot(context: Context): Chro
                     }
                     .getOrNull()
                     ?: return@mapNotNull null
-            val chronometer = rootView.findChronometer() ?: return@mapNotNull null
+            val chronometer =
+                rootView.findChronometer()
+                    ?: return@mapNotNull rootView.findTimeText()?.let { time ->
+                        // Some clock apps show a plain text while it is paused.
+                        ChronometerSnapshot(
+                            baseElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                            isCountDown =
+                                sbn.notification.channelId.orEmpty().contains("timer", true),
+                            elapsedText = time,
+                            isStarted = false,
+                        )
+                    }
             ChronometerSnapshot(
                 baseElapsedRealtimeMs = chronometer.base,
                 isCountDown = chronometer.isCountDown,
                 elapsedText = chronometer.text?.toString().orEmpty(),
+                isStarted = chronometer.isStarted(),
             )
         }
         .firstOrNull()
@@ -264,10 +293,35 @@ private fun View.findChronometer(): Chronometer? {
     return null
 }
 
+private val TimeText = Regex("""[-\u2212]?\p{Nd}{1,3}(:\p{Nd}{2}){1,2}""")
+
+private fun View.findTimeText(): String? {
+    if (this is TextView) {
+        return text?.toString()?.trim()?.takeIf { TimeText.matches(it) }
+    }
+    if (this is ViewGroup) {
+        for (index in 0 until childCount) {
+            getChildAt(index).findTimeText()?.let { return it }
+        }
+    }
+    return null
+}
+
+/** There is no getter for it. A chronometer outside of a window does not run even if started. */
+private fun Chronometer.isStarted(): Boolean =
+    runCatching {
+            Chronometer::class.java.getDeclaredField("mStarted").run {
+                isAccessible = true
+                getBoolean(this@isStarted)
+            }
+        }
+        .getOrDefault(true)
+
 private data class ChronometerSnapshot(
     val baseElapsedRealtimeMs: Long,
     val isCountDown: Boolean,
     val elapsedText: String,
+    val isStarted: Boolean,
 )
 
 private fun resolveAppLabel(context: Context?, packageName: String): String {
@@ -282,39 +336,96 @@ private fun resolveAppLabel(context: Context?, packageName: String): String {
         ?: packageName
 }
 
-private fun Notification.toStopwatchActions(context: Context): List<PopupActionModel> {
+/** The clock app names the buttons, their order tells what they do. */
+private fun Notification.toTimerActions(
+    context: Context,
+    running: Boolean,
+    isOver: Boolean,
+): List<PopupActionModel> {
+    val actions = actions.orEmpty()
+    fun action(index: Int, fallback: Int, icon: Int?, emphasized: Boolean = false) =
+        actions.getOrNull(index)?.let { action ->
+            action.actionIntent?.toSendAction()?.let {
+                PopupActionModel(
+                    label = action.title?.toString() ?: context.getString(fallback),
+                    onClick = it,
+                    emphasized = emphasized,
+                    icon = icon,
+                    shortText = "+1",
+                )
+            }
+        }
+
+    val reset = R.string.dynamic_island_action_reset
+    return when {
+        // More than one timer, the only button resets all of them.
+        actions.size == 1 -> listOfNotNull(action(0, reset, R.drawable.ic_dynamic_island_reset))
+        running && isOver ->
+            listOfNotNull(
+                action(1, reset, icon = null),
+                action(
+                    0,
+                    R.string.dynamic_island_action_stop,
+                    R.drawable.ic_dynamic_island_dismiss,
+                    emphasized = true,
+                ),
+            )
+        running ->
+            listOfNotNull(
+                action(1, reset, icon = null),
+                action(
+                    0,
+                    R.string.controls_media_button_pause,
+                    R.drawable.ic_dynamic_island_pause,
+                    emphasized = true,
+                ),
+            )
+        else ->
+            listOfNotNull(
+                action(1, reset, R.drawable.ic_dynamic_island_reset),
+                action(
+                    0,
+                    R.string.dynamic_island_action_resume,
+                    R.drawable.ic_dynamic_island_play,
+                    emphasized = true,
+                ),
+            )
+    }
+}
+
+private fun Notification.toStopwatchActions(
+    context: Context,
+    running: Boolean,
+): List<PopupActionModel> {
     val actions = actions.orEmpty()
     if (actions.isEmpty()) {
         return emptyList()
     }
 
-    return if (isRunning(this)) {
-        buildList {
-            actions.getOrNull(0)?.actionIntent?.toSendAction()?.let {
-                add(PopupActionModel(context.getString(R.string.controls_media_button_pause), it))
-            }
-            actions.getOrNull(1)?.actionIntent?.toSendAction()?.let {
-                add(PopupActionModel(context.getString(R.string.dynamic_island_action_lap), it))
-            }
+    // The main button is the last one, at the edge of the card.
+    fun action(index: Int, label: Int, icon: Int, emphasized: Boolean = false) =
+        actions.getOrNull(index)?.actionIntent?.toSendAction()?.let {
+            PopupActionModel(context.getString(label), it, emphasized, icon)
         }
+    return if (running) {
+        listOfNotNull(
+            action(1, R.string.dynamic_island_action_lap, R.drawable.ic_dynamic_island_lap),
+            action(
+                0,
+                R.string.controls_media_button_pause,
+                R.drawable.ic_dynamic_island_pause,
+                emphasized = true,
+            ),
+        )
     } else {
-        buildList {
-            actions.getOrNull(0)?.actionIntent?.toSendAction()?.let {
-                add(PopupActionModel(context.getString(R.string.dynamic_island_action_resume), it))
-            }
-            actions.getOrNull(1)?.actionIntent?.toSendAction()?.let {
-                add(
-                    PopupActionModel(
-                        context.getString(R.string.dynamic_island_action_stop),
-                        it,
-                        emphasized = true,
-                    )
-                )
-            }
-        }
+        listOfNotNull(
+            action(1, R.string.dynamic_island_action_reset, R.drawable.ic_dynamic_island_reset),
+            action(
+                0,
+                R.string.dynamic_island_action_resume,
+                R.drawable.ic_dynamic_island_play,
+                emphasized = true,
+            ),
+        )
     }
-}
-
-private fun isRunning(notification: Notification): Boolean {
-    return notification.flags and Notification.FLAG_ONGOING_EVENT != 0
 }

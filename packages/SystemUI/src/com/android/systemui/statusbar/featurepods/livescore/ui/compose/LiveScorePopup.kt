@@ -16,93 +16,34 @@
 
 package com.android.systemui.statusbar.featurepods.livescore.ui.compose
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.ui.compose.Icon
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandAccents
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandGlyphBadge
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupSurface
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.pressScale
 import com.android.systemui.statusbar.featurepods.livescore.shared.model.LiveScoreChipModel
-
-private val PopupShape = RoundedCornerShape(32.dp)
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandAccents
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCard
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardSubtitle
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardTitle
+import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandCardValue
 
 /** Expanded live-score card surfaced in the dynamic island. */
 @Composable
-fun LiveScorePopup(
-    model: LiveScoreChipModel,
-    modifier: Modifier = Modifier,
-) {
-    val accent = IslandAccents.Score
-    PopupSurface(
-        shape = PopupShape,
-        modifier =
-            modifier
-                .widthIn(min = 320.dp, max = 400.dp)
-                .pressScale(enabled = model.onOpen != null, pressedScale = 0.97f) {
-                    model.onOpen?.invoke()
-                },
+fun LiveScorePopup(model: LiveScoreChipModel, modifier: Modifier = Modifier) {
+    IslandCard(
+        accent = IslandAccents.Score,
+        modifier = modifier,
+        onOpen = model.onOpen,
+        // The logo keeps its own colors.
+        badge = {
+            model.icon?.let { Icon(it, modifier = Modifier.size(26.dp), tint = Color.Unspecified) }
+        },
+        trailing = { IslandCardValue(model.score, Modifier.widthIn(max = 150.dp)) },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // App/team logo framed by the emerald badge ring; the logo keeps its own colors.
-            model.icon?.let { icon ->
-                IslandGlyphBadge(accent = accent, size = 52.dp) {
-                    Icon(
-                        icon = icon,
-                        modifier = Modifier.size(30.dp),
-                        tint = Color.Unspecified,
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                model.title?.takeIf { it.isNotBlank() }?.let { title ->
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = model.score,
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = accent,
-                )
-                model.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.73f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        IslandCardTitle(model.title?.takeIf { it.isNotBlank() } ?: model.appName)
+        model.subtitle?.takeIf { it.isNotBlank() }?.let { IslandCardSubtitle(it) }
     }
 }

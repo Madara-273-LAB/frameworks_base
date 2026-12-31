@@ -220,6 +220,15 @@ constructor(
                         isMediaIdle = !inUse
                     }
             }
+            launch {
+                // A chip that is gone must not come back with its card open.
+                snapshotFlow {
+                        currentShownPopupChipId?.takeIf { id ->
+                            shownPopupChips.none { it.chipId == id }
+                        }
+                    }
+                    .collect { gone -> if (gone != null) currentShownPopupChipId = null }
+            }
             launch { avControlsChip.activate() }
             launch { mediaControlChip.activate() }
             launch { screenRecordChip.activate() }

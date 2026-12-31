@@ -30,4 +30,6 @@ data class StopwatchPopupModel(
     val onOpen: (() -> Unit)?,
     val actions: List<PopupActionModel> = emptyList(),
     val packageName: String? = null,
+    /** Whether it is a timer. The base is then the time when it ends. */
+    val isCountDown: Boolean = false,
 )
