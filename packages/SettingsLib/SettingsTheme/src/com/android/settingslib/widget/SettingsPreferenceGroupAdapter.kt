@@ -178,6 +178,23 @@ open class SettingsPreferenceGroupAdapter(preferenceGroup: PreferenceGroup) :
         }
     }
 
+    /**
+     * Whether a new card starts at [position] right below another one. An expanded preference
+     * stays connected to its neighbours.
+     */
+    internal fun isCardBelowCard(position: Int): Boolean {
+        if (position <= 0 || position >= minOf(mItemPositionStates.size, itemCount)) return false
+        val starts = mItemPositionStates[position]
+        val ends = mItemPositionStates[position - 1]
+        return (starts == android.R.attr.state_first || starts == android.R.attr.state_single) &&
+            (ends == android.R.attr.state_last || ends == android.R.attr.state_single) &&
+            !isExpandableRow(getItem(position)) &&
+            !isExpandableRow(getItem(position - 1))
+    }
+
+    private fun isExpandableRow(preference: Preference?) =
+        preference is Expandable || preference?.parent is Expandable
+
     /** handle roundCorner background */
     private fun updateBackground(holder: PreferenceViewHolder, position: Int) {
         val v = holder.itemView

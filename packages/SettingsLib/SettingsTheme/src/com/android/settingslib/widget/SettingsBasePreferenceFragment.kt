@@ -67,6 +67,14 @@ abstract class SettingsBasePreferenceFragment : PreferenceFragmentCompat() {
             with(outRect) {
                 bottom =
                     view.resources.getDimensionPixelSize(R.dimen.settingslib_expressive_space_extrasmall1)
+                // Keep cards apart that have neither a title nor a divider between them
+                val adapter = parent.adapter as? SettingsPreferenceGroupAdapter
+                if (adapter?.isCardBelowCard(parent.getChildAdapterPosition(view)) == true) {
+                    top =
+                        view.resources.getDimensionPixelSize(
+                            R.dimen.settingslib_expressive_space_extrasmall7
+                        )
+                }
             }
         }
   }

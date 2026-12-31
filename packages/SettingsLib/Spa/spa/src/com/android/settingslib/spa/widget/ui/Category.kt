@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.android.settingslib.spa.framework.compose.thenIf
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsShape
@@ -49,7 +51,7 @@ import com.android.settingslib.spa.widget.preference.PreferenceModel
 /** A category title that is placed before a group of similar items. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CategoryTitle(title: String) {
+fun CategoryTitle(title: String, topPadding: Dp = SettingsSpace.extraSmall5) {
     Text(
         text = title,
         modifier =
@@ -57,11 +59,13 @@ fun CategoryTitle(title: String) {
                 start =
                     if (isSpaExpressiveEnabled) SettingsSpace.extraSmall4
                     else SettingsDimension.itemPaddingStart,
-                top = SettingsSpace.small3,
+                top = if (isSpaExpressiveEnabled) topPadding else SettingsSpace.small3,
                 end =
                     if (isSpaExpressiveEnabled) SettingsSpace.extraSmall4
                     else SettingsDimension.itemPaddingEnd,
-                bottom = SettingsSpace.extraSmall4,
+                bottom =
+                    if (isSpaExpressiveEnabled) SettingsSpace.extraSmall7
+                    else SettingsSpace.extraSmall4,
             ),
         color = MaterialTheme.colorScheme.primary,
         style =
@@ -86,13 +90,18 @@ fun Category(
     Column(
         modifier =
             Modifier.thenIf(isSpaExpressiveEnabled && displayTitle) {
+                // The title brings the space above it, so that it is halfway between two cards.
                 Modifier.padding(
-                    horizontal = SettingsSpace.small1,
-                    vertical = SettingsSpace.extraSmall4,
+                    start = SettingsSpace.small1,
+                    top = if (title != null) 0.dp else SettingsSpace.extraSmall4,
+                    end = SettingsSpace.small1,
+                    bottom = SettingsSpace.extraSmall4,
                 )
             }
     ) {
-        if (title != null && displayTitle) CategoryTitle(title = title)
+        if (title != null && displayTitle) {
+            CategoryTitle(title = title, topPadding = SettingsSpace.extraSmall2)
+        }
         Column(
             modifier =
                 modifier
