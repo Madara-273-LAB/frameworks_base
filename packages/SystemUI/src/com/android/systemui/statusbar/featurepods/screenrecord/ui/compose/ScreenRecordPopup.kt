@@ -23,15 +23,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -43,18 +44,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.featurepods.media.ui.compose.MediaPopupCard
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandAccents
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.IslandGlyphBadge
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.pressScale
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.rememberElapsedDurationText
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupSurface
 import com.android.systemui.statusbar.featurepods.screenrecord.shared.model.ScreenRecordPopupModel
-
-private val PopupShape = RoundedCornerShape(32.dp)
 
 /** Expanded screen-recording status card for the dynamic island. */
 @Composable
@@ -79,95 +84,85 @@ fun ScreenRecordPopup(
         label = "rec_alpha",
     )
 
-    PopupSurface(
-        shape = PopupShape,
-        modifier = modifier.widthIn(min = 280.dp, max = 360.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+    // Everything in one row, as wide and as low as the player.
+    MediaPopupCard(artwork = null, accent = accent, modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IslandGlyphBadge(accent = accent, size = 42.dp) {
-                    Box(
-                        modifier =
-                            Modifier.size(16.dp)
-                                .graphicsLayer {
-                                    scaleX = pulseScale
-                                    scaleY = pulseScale
-                                    alpha = pulseAlpha
-                                }
-                                .background(accent, CircleShape)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(R.string.screenrecord_ongoing_screen_only),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text =
-                            when (model) {
-                                is ScreenRecordPopupModel.Starting ->
-                                    stringResource(
-                                        R.string.dynamic_island_screen_record_countdown,
-                                        model.secondsUntilStarted,
-                                    )
-                                is ScreenRecordPopupModel.Recording ->
-                                    stringResource(R.string.dynamic_island_screen_record_active)
-                            },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = LocalContentColor.current.copy(alpha = 0.73f),
-                    )
-                }
+            IslandGlyphBadge(accent = accent, size = 44.dp) {
+                Box(
+                    modifier =
+                        Modifier.size(16.dp)
+                            .graphicsLayer {
+                                scaleX = pulseScale
+                                scaleY = pulseScale
+                                alpha = pulseAlpha
+                            }
+                            .background(accent, CircleShape)
+                )
             }
-
-            when (model) {
-                is ScreenRecordPopupModel.Starting -> {
-                    Text(
-                        text = model.secondsUntilStarted.toString(),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                    )
-                }
-
-                is ScreenRecordPopupModel.Recording -> {
-                    Text(
-                        text = rememberElapsedDurationText(model.startElapsedRealtimeMs),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                    )
-                    // Solid accent stop chip with a square glyph (SmartIsland motif).
-                    Box(
-                        modifier =
-                            Modifier.pressScale(onClick = model.stopRecording)
-                                .defaultMinSize(minHeight = 36.dp)
-                                .background(accent, RoundedCornerShape(18.dp))
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier.size(11.dp).background(Color.White, RoundedCornerShape(2.dp))
-                            )
-                            Text(
-                                text = stringResource(R.string.screenrecord_stop_label),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                            )
-                        }
-                    }
+            Spacer(Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.screenrecord_ongoing_screen_only),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee(),
+                )
+                Text(
+                    text =
+                        when (model) {
+                            is ScreenRecordPopupModel.Starting ->
+                                stringResource(
+                                    R.string.dynamic_island_screen_record_countdown,
+                                    model.secondsUntilStarted,
+                                )
+                            is ScreenRecordPopupModel.Recording ->
+                                stringResource(R.string.dynamic_island_screen_record_active)
+                        },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LocalContentColor.current.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text =
+                    when (model) {
+                        is ScreenRecordPopupModel.Starting -> model.secondsUntilStarted.toString()
+                        is ScreenRecordPopupModel.Recording ->
+                            rememberElapsedDurationText(model.startElapsedRealtimeMs)
+                    },
+                // Digits of the same width, so the time does not twitch.
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            if (model is ScreenRecordPopupModel.Recording) {
+                val stopLabel = stringResource(R.string.screenrecord_stop_label)
+                Spacer(Modifier.width(14.dp))
+                Box(
+                    modifier =
+                        Modifier.pressScale(onClick = model.stopRecording)
+                            .size(44.dp)
+                            .background(accent, CircleShape)
+                            .semantics {
+                                contentDescription = stopLabel
+                                role = Role.Button
+                                onClick {
+                                    model.stopRecording()
+                                    true
+                                }
+                            },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(15.dp).background(Color.White, RoundedCornerShape(3.dp)))
                 }
             }
         }
