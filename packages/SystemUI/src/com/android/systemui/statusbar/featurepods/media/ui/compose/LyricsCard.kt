@@ -20,14 +20,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,10 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.statusbar.featurepods.media.shared.model.MediaControlChipModel
-import com.android.systemui.statusbar.featurepods.popups.ui.compose.PopupSurface
-
-private val PopupShape = RoundedCornerShape(34.dp)
 
 data class LyricLine(val timestampMs: Long, val text: String)
 
@@ -63,10 +61,12 @@ fun LyricsCard(
         if (syncedLyrics.isNullOrBlank()) emptyList() else parseLrc(syncedLyrics)
     }
 
-    PopupSurface(
-        shape = PopupShape,
-        modifier = modifier.widthIn(min = 320.dp, max = 400.dp).height(200.dp),
+    MediaPopupCard(
+        artwork = remember(model.artworkIcon) { (model.artworkIcon as? Icon.Loaded)?.drawable },
+        accent = Color.Transparent,
+        modifier = modifier.height(200.dp),
     ) {
+        Spacer(Modifier.fillMaxSize())
         if (lyricLines.isNotEmpty()) {
             val positionMs = model.positionMs
             val activeIndex by remember(lyricLines, positionMs) {
