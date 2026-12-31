@@ -58,7 +58,7 @@ public final class AxBlurCustomization {
     /** The strength of the glass of menus, dialogs and toasts. */
     public static final float DEFAULT_RADIUS_DP = 30f;
     public static final int DEFAULT_TRANSPARENCY = 50;
-    public static final int DEFAULT_DARKENING = 0;
+    public static final int DEFAULT_DARKENING = 50;
     public static final int DEFAULT_RIM_COLOR = 0xffffffff;
     public static final int DEFAULT_RIM_STRENGTH = 60;
     public static final int DEFAULT_RIM_TOP_ALPHA = 14;

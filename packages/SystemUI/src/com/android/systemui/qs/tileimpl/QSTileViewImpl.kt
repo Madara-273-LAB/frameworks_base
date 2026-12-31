@@ -142,7 +142,7 @@ constructor(
         Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.QS_TILE_ACTIVE_COLOR_DARKENING,
-            12,
+            20,
             UserHandle.USER_CURRENT,
         ).coerceIn(0, 20)
 

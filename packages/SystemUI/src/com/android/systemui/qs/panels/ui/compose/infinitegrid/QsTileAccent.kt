@@ -36,7 +36,7 @@ import com.android.internal.graphics.ColorUtils
 import com.android.internal.graphics.drawable.AxBlurCustomization
 
 private const val DEFAULT_CUSTOM_COLOR = 0xFF3A6EA5.toInt()
-private const val DEFAULT_DARKENING = 12
+private const val DEFAULT_DARKENING = 20
 private const val MAX_DARKENING = 80
 private const val DEFAULT_TRANSPARENCY = 35
 private const val MAX_TRANSPARENCY = 60
