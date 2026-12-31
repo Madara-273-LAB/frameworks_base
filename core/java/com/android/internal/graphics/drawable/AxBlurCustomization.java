@@ -22,10 +22,13 @@ public final class AxBlurCustomization {
     public static final String TINT_MODE = "ax_blur_tint_override_mode";
     public static final String TINT_COLOR = "ax_blur_tint_override_color";
     public static final String TINT_ALPHA = "ax_blur_tint_override_alpha";
-    /** How much of the blur is seen through the glass, in percent. */
+    /** How much of the blur is seen through the glass in the dark theme, in percent. */
     public static final String TRANSPARENCY = "ax_blur_transparency";
-    /** How far the color of the glass is taken towards black, in percent. */
+    /** How far the color of the glass is taken towards black in the dark theme, in percent. */
     public static final String DARKENING = "ax_blur_darkening";
+    /** The same for the light theme. Its text is dark, so the glass has to stay light. */
+    public static final String LIGHT_TRANSPARENCY = "ax_blur_light_transparency";
+    public static final String LIGHT_DARKENING = "ax_blur_light_darkening";
     public static final String RADIUS_ENABLED = "ax_blur_radius_override_enabled";
     public static final String RADIUS_DP = "ax_blur_radius_override_dp";
     public static final String RIM_ENABLED = "ax_blur_rim_enabled";
@@ -59,6 +62,7 @@ public final class AxBlurCustomization {
     public static final float DEFAULT_RADIUS_DP = 30f;
     public static final int DEFAULT_TRANSPARENCY = 50;
     public static final int DEFAULT_DARKENING = 50;
+    public static final int DEFAULT_LIGHT_DARKENING = 0;
     public static final int DEFAULT_RIM_COLOR = 0xffffffff;
     public static final int DEFAULT_RIM_STRENGTH = 60;
     public static final int DEFAULT_RIM_TOP_ALPHA = 14;
@@ -80,6 +84,7 @@ public final class AxBlurCustomization {
 
     private static final String[] KEYS = {
             TINT_ENABLED, TINT_MODE, TINT_COLOR, TINT_ALPHA, TRANSPARENCY, DARKENING,
+            LIGHT_TRANSPARENCY, LIGHT_DARKENING,
             RADIUS_ENABLED, RADIUS_DP,
             RIM_ENABLED, RIM_COLOR, RIM_STRENGTH, RIM_TOP_ALPHA, RIM_BOTTOM_ALPHA,
             RIM_SIDE_ALPHA, RIM_EDGE_WIDTH, RIM_GLOW_DEPTH, RIM_GLOW_ALPHA,
@@ -195,9 +200,14 @@ public final class AxBlurCustomization {
                         100 - DEFAULT_TRANSPARENCY) : DEFAULT_TRANSPARENCY));
         final int darkening = clampPercent(
                 Settings.Global.getInt(mResolver, DARKENING, DEFAULT_DARKENING));
+        final int lightTransparency = clampPercent(
+                Settings.Global.getInt(mResolver, LIGHT_TRANSPARENCY, DEFAULT_TRANSPARENCY));
+        final int lightDarkening = clampPercent(
+                Settings.Global.getInt(mResolver, LIGHT_DARKENING, DEFAULT_LIGHT_DARKENING));
         final float radius = radiusEnabled
                 ? Settings.Global.getFloat(mResolver, RADIUS_DP, DEFAULT_RADIUS_DP) : 0f;
-        return new State(tintEnabled, mode, color, transparency, darkening, radiusEnabled,
+        return new State(tintEnabled, mode, color, transparency, darkening,
+                lightTransparency, lightDarkening, radiusEnabled,
                 Float.isFinite(radius) ? Math.max(0f, Math.min(60f, radius)) : DEFAULT_RADIUS_DP,
                 readRim());
     }
@@ -380,16 +390,21 @@ public final class AxBlurCustomization {
         private final int mTintColor;
         private final int mTransparency;
         private final int mDarkening;
+        private final int mLightTransparency;
+        private final int mLightDarkening;
         private final float mRadiusDp;
 
         private State(boolean tintEnabled, int mode, int color, int transparency,
-                int darkening, boolean radiusEnabled, float radiusDp, Rim rim) {
+                int darkening, int lightTransparency, int lightDarkening,
+                boolean radiusEnabled, float radiusDp, Rim rim) {
             this.tintEnabled = tintEnabled;
             this.radiusEnabled = radiusEnabled;
             mTintMode = mode;
             mTintColor = color;
             mTransparency = transparency;
             mDarkening = darkening;
+            mLightTransparency = lightTransparency;
+            mLightDarkening = lightDarkening;
             mRadiusDp = radiusDp;
             this.rim = rim;
         }
@@ -409,12 +424,16 @@ public final class AxBlurCustomization {
         /** The color of the glass of menus, dialogs and toasts. */
         public int resolveSurfaceColor(Context context) {
             return tintEnabled ? resolveTint(context, 0)
-                    : toGlass(context.getColor(com.android.internal.R.color.surface_effect_0));
+                    : toGlass(context,
+                            context.getColor(com.android.internal.R.color.surface_effect_0));
         }
 
-        private int toGlass(int color) {
-            final float light = 1f - mDarkening / 100f;
-            return Color.argb(Math.round((100 - mTransparency) * 2.55f),
+        /** Follows the theme of the window on the glass, which an app can choose on its own. */
+        private int toGlass(Context context, int color) {
+            final boolean night = context.getResources().getConfiguration().isNightModeActive();
+            final int transparency = night ? mTransparency : mLightTransparency;
+            final float light = 1f - (night ? mDarkening : mLightDarkening) / 100f;
+            return Color.argb(Math.round((100 - transparency) * 2.55f),
                     Math.round(Color.red(color) * light),
                     Math.round(Color.green(color) * light),
                     Math.round(Color.blue(color) * light));
@@ -433,7 +452,7 @@ public final class AxBlurCustomization {
                 color = context.getColor(mTintMode == TINT_SECONDARY
                         ? android.R.color.system_accent2_500 : android.R.color.system_accent1_500);
             }
-            return toGlass(color);
+            return toGlass(context, color);
         }
 
         public float resolveRadius(Context context, float originalRadiusPx) {
@@ -446,7 +465,10 @@ public final class AxBlurCustomization {
             return tintEnabled == other.tintEnabled && radiusEnabled == other.radiusEnabled
                     && mTintMode == other.mTintMode && mTintColor == other.mTintColor
                     && mTransparency == other.mTransparency
-                    && mDarkening == other.mDarkening && mRadiusDp == other.mRadiusDp
+                    && mDarkening == other.mDarkening
+                    && mLightTransparency == other.mLightTransparency
+                    && mLightDarkening == other.mLightDarkening
+                    && mRadiusDp == other.mRadiusDp
                     && rim.matches(other.rim);
         }
     }
