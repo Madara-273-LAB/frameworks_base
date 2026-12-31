@@ -44,6 +44,8 @@ public abstract class LyricViewController implements
     NotificationListener.NotificationHandler {
 
     private static final int HIDE_LYRIC_DELAY = 1200;
+    // The dynamic island leaves after the same time.
+    private static final int HIDE_PAUSED_DELAY = 3000;
 
     private final Context mContext;
     private final TextSwitcher mTextSwitcher;
@@ -57,6 +59,8 @@ public abstract class LyricViewController implements
 
     private final LyricsFetcher mLyricsFetcher;
     private boolean mMediaLyricsActive;
+    private boolean mPaused;
+    private final Runnable mHidePaused;
     private final LyricsFetcher.Callback mLyricsCallback;
 
     public LyricViewController(Context context, View statusBar) {
@@ -80,6 +84,10 @@ public abstract class LyricViewController implements
             return false;
         });
 
+        mHidePaused = () -> {
+            mPaused = true;
+            if (mStarted && mMediaLyricsActive) hideLyricView(true);
+        };
         mLyricsFetcher = LyricsFetcher.getInstance(mContext);
         mLyricsCallback = new LyricsFetcher.Callback() {
             @Override
@@ -110,6 +118,17 @@ public abstract class LyricViewController implements
                 if (mMediaLyricsActive) {
                     mMediaLyricsActive = false;
                     stopLyric();
+                }
+            }
+
+            @Override
+            public void onPlayingChanged(boolean playing) {
+                mLyricContainer.removeCallbacks(mHidePaused);
+                if (!playing) {
+                    mLyricContainer.postDelayed(mHidePaused, HIDE_PAUSED_DELAY);
+                } else if (mPaused) {
+                    mPaused = false;
+                    if (mStarted) showLyricView(true);
                 }
             }
         };
@@ -180,6 +199,7 @@ public abstract class LyricViewController implements
     public void destroy() {
         if (mLyricsFetcher != null) {
             mLyricsFetcher.removeCallback(mLyricsCallback);
+            mLyricContainer.removeCallbacks(mHidePaused);
         }
     }
 
@@ -204,7 +224,7 @@ public abstract class LyricViewController implements
     public abstract void hideLyricView(boolean animate);
 
     public boolean isLyricStarted() {
-        return mStarted;
+        return mStarted && !(mPaused && mMediaLyricsActive);
     }
 
     public View getView() {

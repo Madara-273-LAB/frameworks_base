@@ -30,6 +30,8 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 
+import com.android.systemui.qs.panels.ui.compose.MediaSessionPicker;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -47,6 +49,8 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import kotlin.Unit;
 
 public class LyricsFetcher {
 
@@ -95,6 +99,7 @@ public class LyricsFetcher {
         default void onLyricPosition(List<LyricLine> lines, int index, boolean advance) {}
         void onPlainLyricsAvailable(String plainLyrics);
         void onLyricsCleared();
+        default void onPlayingChanged(boolean playing) {}
     }
 
     private final Context mContext;
@@ -106,10 +111,13 @@ public class LyricsFetcher {
     private final Set<Callback> mCallbacks = new CopyOnWriteArraySet<>();
     private boolean mStarted;
 
+    private final MediaSessionPicker mSessionPicker;
+    private boolean mPlaying;
     private MediaController mActiveController;
     private final MediaController.Callback mControllerCallback = new MediaController.Callback() {
         @Override
         public void onPlaybackStateChanged(PlaybackState state) {
+            updatePlaying();
             dispatchPlaybackUpdate();
         }
 
@@ -125,7 +133,7 @@ public class LyricsFetcher {
     };
 
     private final MediaSessionManager.OnActiveSessionsChangedListener mSessionsChangedListener =
-            controllers -> attachBestController(controllers);
+            controllers -> attachBestController();
 
     private List<LyricLine> mCurrentLines = Collections.emptyList();
     private String mLastFetchedSong;
@@ -150,6 +158,10 @@ public class LyricsFetcher {
     private LyricsFetcher(Context context) {
         mContext = context.getApplicationContext();
         mMediaSessionManager = mContext.getSystemService(MediaSessionManager.class);
+        mSessionPicker = new MediaSessionPicker(mMediaSessionManager, () -> {
+            if (mStarted) attachBestController();
+            return Unit.INSTANCE;
+        });
         mWorkerThread = new HandlerThread("LyricsFetcher-worker", Process.THREAD_PRIORITY_BACKGROUND);
         mWorkerThread.start();
         mWorkerHandler = new Handler(mWorkerThread.getLooper());
@@ -161,6 +173,7 @@ public class LyricsFetcher {
             if (!mStarted) {
                 mStarted = true;
                 startInternal();
+                callback.onPlayingChanged(mPlaying);
             } else {
                 replayCurrentStateTo(callback);
             }
@@ -179,6 +192,7 @@ public class LyricsFetcher {
     }
 
     private void replayCurrentStateTo(Callback callback) {
+        callback.onPlayingChanged(mPlaying);
         if (!mCurrentLines.isEmpty()) {
             callback.onLyricPosition(mCurrentLines, mLastActiveIndex, false);
             if (mLastActiveIndex >= 0) {
@@ -201,7 +215,7 @@ public class LyricsFetcher {
         try {
             mMediaSessionManager.addOnActiveSessionsChangedListener(
                     mSessionsChangedListener, listenerComponent, mMainHandler);
-            attachBestController(mMediaSessionManager.getActiveSessions(listenerComponent));
+            attachBestController();
         } catch (SecurityException e) {
             Log.e(TAG, "Missing notification listener access", e);
         }
@@ -211,23 +225,13 @@ public class LyricsFetcher {
         if (mMediaSessionManager != null) {
             mMediaSessionManager.removeOnActiveSessionsChangedListener(mSessionsChangedListener);
         }
+        mSessionPicker.release();
         detachActiveController();
     }
 
-    private void attachBestController(List<MediaController> controllers) {
-        MediaController best = null;
-        if (controllers != null) {
-            for (MediaController c : controllers) {
-                PlaybackState state = c.getPlaybackState();
-                if (state != null && state.getState() == PlaybackState.STATE_PLAYING) {
-                    best = c;
-                    break;
-                }
-                if (best == null && state != null) {
-                    best = c;
-                }
-            }
-        }
+    /** Follows the same player as the card in the shade. */
+    private void attachBestController() {
+        final MediaController best = mSessionPicker.pick();
 
         if (best == null) {
             detachActiveController();
@@ -242,8 +246,23 @@ public class LyricsFetcher {
         detachActiveController();
         mActiveController = best;
         mActiveController.registerCallback(mControllerCallback, mMainHandler);
+        updatePlaying();
         maybeFetchForCurrentMetadata();
         dispatchPlaybackUpdate();
+    }
+
+    private void updatePlaying() {
+        final PlaybackState state =
+                mActiveController == null ? null : mActiveController.getPlaybackState();
+        final int playbackState = state == null ? PlaybackState.STATE_NONE : state.getState();
+        // Loading and skipping are parts of playing.
+        final boolean playing = playbackState != PlaybackState.STATE_PAUSED
+                && playbackState != PlaybackState.STATE_STOPPED
+                && playbackState != PlaybackState.STATE_NONE
+                && playbackState != PlaybackState.STATE_ERROR;
+        if (mPlaying == playing) return;
+        mPlaying = playing;
+        for (Callback cb : mCallbacks) cb.onPlayingChanged(playing);
     }
 
     private void detachActiveController() {
