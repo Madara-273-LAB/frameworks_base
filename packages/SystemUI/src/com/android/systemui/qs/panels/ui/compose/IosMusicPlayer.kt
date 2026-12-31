@@ -243,6 +243,10 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
         var currentController: MediaController? = null
 
         val logic = object {
+            private val picker = MediaSessionPicker(sessionManager) { refreshActiveSessions() }
+
+            fun release() = picker.release()
+
             fun attachCallback(ctrl: MediaController?) {
                 if (currentController?.sessionToken == ctrl?.sessionToken) return
                 controllerCallback?.let { cb -> currentController?.unregisterCallback(cb) }
@@ -290,18 +294,7 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
                 }?.artwork
 
             fun refreshActiveSessions() {
-                val sessions = try {
-                    sessionManager?.getActiveSessions(null) ?: emptyList()
-                } catch (_: Exception) { emptyList() }
-
-                val active = sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-                    ?: sessions.firstOrNull { ctrl ->
-                        when (ctrl.playbackState?.state) {
-                            PlaybackState.STATE_PAUSED, PlaybackState.STATE_FAST_FORWARDING,
-                            PlaybackState.STATE_REWINDING, PlaybackState.STATE_BUFFERING -> true
-                            else -> false
-                        }
-                    } ?: sessions.firstOrNull()
+                val active = picker.pick()
 
                 attachCallback(active)
 
@@ -384,6 +377,7 @@ fun IosMusicPlayer(modifier: Modifier = Modifier) {
             try {
                 sessionManager?.removeOnActiveSessionsChangedListener(sessionListener)
             } catch (_: Exception) {}
+            logic.release()
             controllerCallback?.let { cb -> currentController?.unregisterCallback(cb) }
         }
     }

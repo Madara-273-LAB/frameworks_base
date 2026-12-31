@@ -39,15 +39,6 @@ internal data class SharedMediaState(
     val packageName: String? = null,
 )
 
-// Playback states considered "active" for session priority ordering.
-private val ACTIVE_PLAYBACK_STATES = setOf(
-    PlaybackState.STATE_PLAYING,
-    PlaybackState.STATE_PAUSED,
-    PlaybackState.STATE_FAST_FORWARDING,
-    PlaybackState.STATE_REWINDING,
-    PlaybackState.STATE_BUFFERING,
-)
-
 @Composable
 internal fun rememberMediaState(): SharedMediaState {
     val context = LocalContext.current
@@ -61,21 +52,13 @@ internal fun rememberMediaState(): SharedMediaState {
         var controllerCallback: MediaController.Callback? = null
         var currentController: MediaController? = null
 
-        fun refreshActiveSessions() {
-            val sessions: List<MediaController> = try {
-                sessionManager?.getActiveSessions(null) ?: emptyList()
-            } catch (_: SecurityException) {
-                emptyList()
-            } catch (_: Exception) {
-                emptyList()
-            }
+        var picker: MediaSessionPicker? = null
 
-            // Prefer a session that is actively playing/buffering/etc; fall back to first available.
-            val active = sessions.firstOrNull { it.playbackState?.state in ACTIVE_PLAYBACK_STATES }
-                ?: sessions.firstOrNull()
+        fun refreshActiveSessions() {
+            val active = picker?.pick()
 
             // Re-attach the metadata/state callback only when the active controller changes.
-            if (currentController !== active) {
+            if (currentController?.sessionToken != active?.sessionToken) {
                 controllerCallback?.let { cb -> currentController?.unregisterCallback(cb) }
                 currentController = active
 
@@ -110,6 +93,7 @@ internal fun rememberMediaState(): SharedMediaState {
             )
         }
 
+        picker = MediaSessionPicker(sessionManager) { refreshActiveSessions() }
         refreshActiveSessions()
 
         val sessionListener = MediaSessionManager.OnActiveSessionsChangedListener {
@@ -123,6 +107,7 @@ internal fun rememberMediaState(): SharedMediaState {
             try {
                 sessionManager?.removeOnActiveSessionsChangedListener(sessionListener)
             } catch (_: Exception) {}
+            picker?.release()
             controllerCallback?.let { cb -> currentController?.unregisterCallback(cb) }
         }
     }
