@@ -24,6 +24,7 @@ import android.os.Handler;
 import android.os.UserHandle;
 import android.provider.Settings;
 
+import java.util.Set;
 import java.util.function.Consumer;
 
 public final class CutoutProgressSettings {
@@ -147,6 +148,9 @@ public final class CutoutProgressSettings {
     private static final int DEF_ERROR_COLOR = 0xFFF44336;
     private static final int DEF_FINISH_FLASH_COLOR = Color.WHITE;
     private static final float DEF_STROKE_DP = 2.0f;
+    private static final int MIN_STROKE_DP10 = 5;
+    // A wider line would not fit between the camera and the edge of the island.
+    private static final int MAX_STROKE_DP10 = 30;
     private static final float DEF_RING_GAP = 1.155f;
     private static final int DEF_OPACITY = 90;
     private static final boolean DEF_CLOCKWISE = true;
@@ -169,7 +173,7 @@ public final class CutoutProgressSettings {
     private static final boolean DEF_PERCENT_ENABLED = false;
     private static final float DEF_PERCENT_SP = 8.0f;
     private static final boolean DEF_PERCENT_BOLD = true;
-    private static final int DEF_PERCENT_POSITION = 0;
+    private static final int DEF_PERCENT_POSITION = 3;
     private static final boolean DEF_FILENAME_ENABLED = false;
     private static final float DEF_FILENAME_SP = 7.0f;
     private static final boolean DEF_FILENAME_BOLD = false;
@@ -187,8 +191,6 @@ public final class CutoutProgressSettings {
     private static final boolean DEF_MUSIC_RING_ENABLED = false;
     private static final int DEF_MUSIC_COLOR_MODE = MusicRingColorManager.MODE_ALBUM_ICON;
     private static final int DEF_MUSIC_CUSTOM_COLOR = 0xFF9C27B0;
-    private static final int DEF_MUSIC_OPACITY = 85;
-    private static final float DEF_MUSIC_STROKE_DP = 2.0f;
     private static final boolean DEF_MUSIC_SHOW_ON_AOD = false;
     private static final boolean DEF_MUSIC_CLOCKWISE = true;
     private static final boolean DEF_GLOW_ENABLED = false;
@@ -206,6 +208,22 @@ public final class CutoutProgressSettings {
     };
 
     static final String[] TRUNCATE_MODE_NAMES = { "middle", "start", "end" };
+
+    /** Only these are in the settings. Values left over from older versions do not count. */
+    private static final Set<String> USER_KEYS = Set.of(
+            KEY_ENABLED,
+            KEY_RING_COLOR_MODE,
+            KEY_RING_COLOR,
+            KEY_STROKE_WIDTH_DP10,
+            KEY_OPACITY,
+            KEY_CHARGING_RING_ENABLED,
+            KEY_CHARGING_PULSE_ENABLED,
+            KEY_BATTERY_INDICATOR_ENABLED,
+            KEY_MUSIC_RING_ENABLED,
+            KEY_MUSIC_COLOR_MODE,
+            KEY_MUSIC_CUSTOM_COLOR,
+            KEY_BG_RING_ENABLED,
+            KEY_PERCENT_ENABLED);
 
     private final ContentResolver mCr;
     private final Handler mHandler;
@@ -256,7 +274,8 @@ public final class CutoutProgressSettings {
     }
 
     public float getStrokeWidthDp() {
-        return getInt(KEY_STROKE_WIDTH_DP10, (int)(DEF_STROKE_DP * 10)) / 10f;
+        return clamp(getInt(KEY_STROKE_WIDTH_DP10, (int)(DEF_STROKE_DP * 10)),
+                MIN_STROKE_DP10, MAX_STROKE_DP10) / 10f;
     }
 
     public float getRingGap() {
@@ -443,11 +462,11 @@ public final class CutoutProgressSettings {
     }
 
     public int getMusicOpacity() {
-        return clamp(getInt(KEY_MUSIC_OPACITY, DEF_MUSIC_OPACITY), 0, 100);
+        return getOpacity();
     }
 
     public float getMusicStrokeWidthDp() {
-        return getInt(KEY_MUSIC_STROKE_WIDTH_DP10, (int)(DEF_MUSIC_STROKE_DP * 10)) / 10f;
+        return getStrokeWidthDp();
     }
 
     public boolean isMusicShowOnAod() {
@@ -516,6 +535,7 @@ public final class CutoutProgressSettings {
     }
 
     private int getInt(String key, int def) {
+        if (!USER_KEYS.contains(key)) return def;
         return Settings.Secure.getIntForUser(mCr, key, def, UserHandle.USER_CURRENT);
     }
 
