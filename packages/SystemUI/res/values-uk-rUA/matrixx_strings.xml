@@ -127,7 +127,7 @@
     <string name="refresh_rate_unknown">Невідомо</string>
     <string name="auto_mode_label">Авто</string>
     <!-- Screenshot Tile -->
-    <string name="screenshot_long_press">Довге натискання — обрана область</string>
+    <string name="screenshot_long_press">Довге натискання: обрана область</string>
     <!-- Language toggle tile -->
     <string name="quick_settings_locale_label">Мова</string>
     <string name="quick_settings_locale_more_locales_toast">Спочатку налаштуйте кілька мов</string>
