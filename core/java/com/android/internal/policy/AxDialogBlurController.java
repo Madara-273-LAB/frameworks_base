@@ -404,10 +404,8 @@ public final class AxDialogBlurController {
                 final Context context = mView.getContext();
                 // The same glass as the menus of the launcher.
                 final boolean glass = usesDefaultGlass(context, surface);
-                final int defaultTint = glass
-                        ? AxBlurCustomization.getDefaultSurfaceColor(context)
-                        : Color.TRANSPARENT;
-                mBlur.setColor(mCustomizationState.resolveTint(context, defaultTint));
+                mBlur.setColor(glass || mCustomizationState.tintEnabled
+                        ? mCustomizationState.resolveSurfaceColor(context) : Color.TRANSPARENT);
                 final float windowAlpha =
                         mWindow != null ? mWindow.getAttributes().alpha : mToastParams.alpha;
                 mBlur.setAlpha(Float.isFinite(windowAlpha)

@@ -10,6 +10,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -21,6 +22,10 @@ public final class AxBlurCustomization {
     public static final String TINT_MODE = "ax_blur_tint_override_mode";
     public static final String TINT_COLOR = "ax_blur_tint_override_color";
     public static final String TINT_ALPHA = "ax_blur_tint_override_alpha";
+    /** How much of the blur is seen through the glass, in percent. */
+    public static final String TRANSPARENCY = "ax_blur_transparency";
+    /** How far the color of the glass is taken towards black, in percent. */
+    public static final String DARKENING = "ax_blur_darkening";
     public static final String RADIUS_ENABLED = "ax_blur_radius_override_enabled";
     public static final String RADIUS_DP = "ax_blur_radius_override_dp";
     public static final String RIM_ENABLED = "ax_blur_rim_enabled";
@@ -52,6 +57,8 @@ public final class AxBlurCustomization {
 
     /** The strength of the glass of menus, dialogs and toasts. */
     public static final float DEFAULT_RADIUS_DP = 30f;
+    public static final int DEFAULT_TRANSPARENCY = 50;
+    public static final int DEFAULT_DARKENING = 0;
     public static final int DEFAULT_RIM_COLOR = 0xffffffff;
     public static final int DEFAULT_RIM_STRENGTH = 60;
     public static final int DEFAULT_RIM_TOP_ALPHA = 14;
@@ -72,7 +79,8 @@ public final class AxBlurCustomization {
     public static final int DEFAULT_RIM_GLASS_EDGE_POW_TENTHS = 30;
 
     private static final String[] KEYS = {
-            TINT_ENABLED, TINT_MODE, TINT_COLOR, TINT_ALPHA, RADIUS_ENABLED, RADIUS_DP,
+            TINT_ENABLED, TINT_MODE, TINT_COLOR, TINT_ALPHA, TRANSPARENCY, DARKENING,
+            RADIUS_ENABLED, RADIUS_DP,
             RIM_ENABLED, RIM_COLOR, RIM_STRENGTH, RIM_TOP_ALPHA, RIM_BOTTOM_ALPHA,
             RIM_SIDE_ALPHA, RIM_EDGE_WIDTH, RIM_GLOW_DEPTH, RIM_GLOW_ALPHA,
             RIM_CORNER_WIDTH_SCALE, RIM_CORNER_ALPHA_SCALE, RIM_CORNER_TAPER_POWER,
@@ -119,12 +127,6 @@ public final class AxBlurCustomization {
     public static synchronized AxBlurCustomization getInstance(Context context) {
         if (sInstance == null) sInstance = new AxBlurCustomization(context);
         return sInstance;
-    }
-
-    /** The glass of menus, dialogs and toasts while the user has not picked a tint. */
-    public static int getDefaultSurfaceColor(Context context) {
-        final int color = context.getColor(com.android.internal.R.color.surface_effect_0);
-        return (color >>> 24) < 0xff ? color : (color & 0x00ffffff) | 0x99000000;
     }
 
     public State getState() {
@@ -187,13 +189,21 @@ public final class AxBlurCustomization {
                         Settings.Global.getInt(mResolver, TINT_MODE, TINT_ACCENT))) : TINT_ACCENT;
         final int color = tintEnabled && mode == TINT_CUSTOM
                 ? Settings.Global.getInt(mResolver, TINT_COLOR, 0xff448aff) & 0x00ffffff : 0;
-        final int alpha = tintEnabled
-                ? Math.max(0, Math.min(100, Settings.Global.getInt(mResolver, TINT_ALPHA, 50))) : 0;
+        // The opacity of the tint was a setting of its own before
+        final int transparency = clampPercent(Settings.Global.getInt(mResolver, TRANSPARENCY,
+                tintEnabled ? 100 - Settings.Global.getInt(mResolver, TINT_ALPHA,
+                        100 - DEFAULT_TRANSPARENCY) : DEFAULT_TRANSPARENCY));
+        final int darkening = clampPercent(
+                Settings.Global.getInt(mResolver, DARKENING, DEFAULT_DARKENING));
         final float radius = radiusEnabled
                 ? Settings.Global.getFloat(mResolver, RADIUS_DP, DEFAULT_RADIUS_DP) : 0f;
-        return new State(tintEnabled, mode, color, alpha, radiusEnabled,
+        return new State(tintEnabled, mode, color, transparency, darkening, radiusEnabled,
                 Float.isFinite(radius) ? Math.max(0f, Math.min(60f, radius)) : DEFAULT_RADIUS_DP,
                 readRim());
+    }
+
+    private static int clampPercent(int value) {
+        return Math.max(0, Math.min(100, value));
     }
 
     private Rim readRim() {
@@ -368,18 +378,18 @@ public final class AxBlurCustomization {
         public final Rim rim;
         private final int mTintMode;
         private final int mTintColor;
-        private final int mTintAlphaPercent;
-        private final int mTintAlpha;
+        private final int mTransparency;
+        private final int mDarkening;
         private final float mRadiusDp;
 
-        private State(boolean tintEnabled, int mode, int color, int alpha,
-                boolean radiusEnabled, float radiusDp, Rim rim) {
+        private State(boolean tintEnabled, int mode, int color, int transparency,
+                int darkening, boolean radiusEnabled, float radiusDp, Rim rim) {
             this.tintEnabled = tintEnabled;
             this.radiusEnabled = radiusEnabled;
             mTintMode = mode;
             mTintColor = color;
-            mTintAlphaPercent = alpha;
-            mTintAlpha = Math.round(alpha * 255f / 100f);
+            mTransparency = transparency;
+            mDarkening = darkening;
             mRadiusDp = radiusDp;
             this.rim = rim;
         }
@@ -392,8 +402,22 @@ public final class AxBlurCustomization {
             return mTintColor;
         }
 
-        public int getTintAlphaPercent() {
-            return mTintAlphaPercent;
+        public int getTransparency() {
+            return mTransparency;
+        }
+
+        /** The color of the glass of menus, dialogs and toasts. */
+        public int resolveSurfaceColor(Context context) {
+            return tintEnabled ? resolveTint(context, 0)
+                    : toGlass(context.getColor(com.android.internal.R.color.surface_effect_0));
+        }
+
+        private int toGlass(int color) {
+            final float light = 1f - mDarkening / 100f;
+            return Color.argb(Math.round((100 - mTransparency) * 2.55f),
+                    Math.round(Color.red(color) * light),
+                    Math.round(Color.green(color) * light),
+                    Math.round(Color.blue(color) * light));
         }
 
         public float getRadiusDp() {
@@ -409,7 +433,7 @@ public final class AxBlurCustomization {
                 color = context.getColor(mTintMode == TINT_SECONDARY
                         ? android.R.color.system_accent2_500 : android.R.color.system_accent1_500);
             }
-            return (color & 0x00ffffff) | (mTintAlpha << 24);
+            return toGlass(color);
         }
 
         public float resolveRadius(Context context, float originalRadiusPx) {
@@ -421,7 +445,8 @@ public final class AxBlurCustomization {
         private boolean matches(State other) {
             return tintEnabled == other.tintEnabled && radiusEnabled == other.radiusEnabled
                     && mTintMode == other.mTintMode && mTintColor == other.mTintColor
-                    && mTintAlpha == other.mTintAlpha && mRadiusDp == other.mRadiusDp
+                    && mTransparency == other.mTransparency
+                    && mDarkening == other.mDarkening && mRadiusDp == other.mRadiusDp
                     && rim.matches(other.rim);
         }
     }
