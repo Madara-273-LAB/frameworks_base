@@ -196,6 +196,10 @@ interface HomeStatusBarViewModel : Activatable {
     /** True if the home status bar is showing, and there is no HUN happening */
     val canShowOngoingActivityChips: Flow<Boolean>
 
+    /** Opacity of the dynamic island: it melts away while the shade is being pulled down. */
+    val dynamicIslandAlpha: Flow<Float>
+        get() = flowOf(1f)
+
     /** True if the operator name view is not hidden due to HUN or other visibility state */
     val shouldShowOperatorNameView: Flow<Boolean>
     val isClockVisible: Flow<VisibilityModel>
@@ -593,6 +597,12 @@ constructor(
             isHomeStatusBarAllowed && !isSecureCameraActive && !hideStartSideContentForHeadsUp
         }
 
+    // The blurred shade would show the black pill of the island right through.
+    override val dynamicIslandAlpha: Flow<Float> =
+        shadeInteractor.anyExpansion
+            .map { (1f - it / ISLAND_GONE_EXPANSION).coerceIn(0f, 1f) }
+            .distinctUntilChanged()
+
     private val chipsVisibilityModel: StateFlow<ChipsVisibilityModel> =
         combine(ongoingActivityChipsViewModel.chips, canShowOngoingActivityChips) { chips, canShow
                 ->
@@ -762,6 +772,9 @@ constructor(
     }
 
     companion object {
+        /** The island is gone once this part of the shade is open. */
+        private const val ISLAND_GONE_EXPANSION = 0.15f
+
         private const val COL_LOCK_TO_OCCLUDED = "Lock->Occluded"
         private const val COL_GONE_TO_DREAM = "Gone->Dreaming"
         private const val COL_ALLOWED_LEGACY = "allowedLegacy"

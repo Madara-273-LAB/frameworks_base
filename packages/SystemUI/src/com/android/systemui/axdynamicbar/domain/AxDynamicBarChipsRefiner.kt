@@ -34,7 +34,7 @@ class AxDynamicBarChipsRefiner @Inject constructor(
 
     override fun transform(input: MultipleOngoingActivityChipsModel): MultipleOngoingActivityChipsModel {
         _chipsFlow.value = input
-        if (!settings.isEnabled.value) return input
+        if (!settings.isStatusBarChipEnabled.value) return input
 
         return input.copy(
             active = input.active.map { chip -> chip.copy(isHidden = true) },

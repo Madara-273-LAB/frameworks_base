@@ -151,6 +151,8 @@ private fun ActiveNotificationModel.toLiveScoreModel(
         title = content.title?.toString(),
         score = content.shortCriticalText.orEmpty(),
         subtitle = content.text?.toString(),
+        // The key is made of the user, the package, the id and the tag.
+        packageName = key.split("|").getOrNull(1),
         onOpen =
             contentIntent.toActivityLaunchAction(
                 activityStarter = activityStarter,

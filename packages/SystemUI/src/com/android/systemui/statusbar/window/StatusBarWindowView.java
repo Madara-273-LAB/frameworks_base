@@ -24,6 +24,7 @@ import android.graphics.Insets;
 import android.util.AttributeSet;
 import android.view.DisplayCutout;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
@@ -49,6 +50,18 @@ public class StatusBarWindowView extends FrameLayout {
 
     private float mTouchDownY = 0;
 
+    private int mBottomOverflow = 0;
+    @Nullable private Runnable mBottomOverflowListener;
+
+    /** The overflow is only drawn on, touches there belong to the app below. */
+    private final ViewTreeObserver.OnComputeInternalInsetsListener mInsetsListener = info -> {
+        if (mBottomOverflow > 0) {
+            info.setTouchableInsets(
+                    ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION);
+            info.touchableRegion.set(0, 0, getWidth(), getHeight() - mBottomOverflow);
+        }
+    };
+
     @Nullable private StatusBarConfigurationController mConfigurationController;
 
     public StatusBarWindowView(Context context, AttributeSet attrs) {
@@ -59,6 +72,7 @@ public class StatusBarWindowView extends FrameLayout {
     @Override
     public void onAttachedToWindow() {
         super.onAttachedToWindow();
+        getViewTreeObserver().addOnComputeInternalInsetsListener(mInsetsListener);
 
         if (StatusBarRootModernization.isEnabled()) {
             ComposeInitializer.INSTANCE.onAttachedToWindow(this);
@@ -67,11 +81,31 @@ public class StatusBarWindowView extends FrameLayout {
 
     @Override
     public void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnComputeInternalInsetsListener(mInsetsListener);
         super.onDetachedFromWindow();
 
         if (StatusBarRootModernization.isEnabled()) {
             ComposeInitializer.INSTANCE.onDetachedFromWindow(this);
         }
+    }
+
+    /** Makes the window reach below the status bar without changing its insets. */
+    public void setBottomOverflow(int overflow) {
+        if (mBottomOverflow == overflow) {
+            return;
+        }
+        mBottomOverflow = overflow;
+        if (mBottomOverflowListener != null) {
+            mBottomOverflowListener.run();
+        }
+    }
+
+    public int getBottomOverflow() {
+        return mBottomOverflow;
+    }
+
+    void setBottomOverflowListener(@Nullable Runnable listener) {
+        mBottomOverflowListener = listener;
     }
 
     /**

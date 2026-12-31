@@ -42,6 +42,7 @@ import com.android.systemui.statusbar.phone.ui.StatusBarIconController;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A container for Status bar system icons. Limits the number of system icons and handles overflow
@@ -71,6 +72,10 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
     private boolean mShouldRestrictIcons = true;
     // Used to count which states want to be visible during layout
     private ArrayList<StatusIconState> mLayoutStates = new ArrayList<>();
+    // The views of mLayoutStates, in the same order
+    private final ArrayList<View> mLayoutViews = new ArrayList<>();
+    // Icons which never collapse into the overflow dot
+    private final Set<String> mProtectedSlots;
     // So we can count and measure properly
     private ArrayList<View> mMeasureViews = new ArrayList<>();
     // Any ignored icon will never be added as a child
@@ -85,6 +90,14 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
     public StatusIconContainer(Context context, AttributeSet attrs) {
         super(context, attrs);
         mConfiguration = new Configuration(context.getResources().getConfiguration());
+        mProtectedSlots = Set.of(
+                context.getString(com.android.internal.R.string.status_bar_mobile),
+                context.getString(com.android.internal.R.string.status_bar_stacked_mobile),
+                context.getString(com.android.internal.R.string.status_bar_wifi),
+                context.getString(com.android.internal.R.string.status_bar_airplane),
+                context.getString(com.android.internal.R.string.status_bar_camera),
+                context.getString(com.android.internal.R.string.status_bar_microphone),
+                context.getString(com.android.internal.R.string.status_bar_screen_record));
         reloadDimens();
         setWillNotDraw(!DEBUG_OVERFLOW);
     }
@@ -188,6 +201,11 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
                     // We've hit the icon limit; add space for dots
                     totalWidth += mUnderflowWidth;
                     trackWidth = false;
+                    if (isProtected(child)) {
+                        totalWidth += getViewTotalMeasuredWidth(child) + spacing;
+                    }
+                } else if (isProtected(child)) {
+                    totalWidth += getViewTotalMeasuredWidth(child) + spacing;
                 }
             } else {
                 totalWidth += getViewTotalMeasuredWidth(child) + spacing;
@@ -196,6 +214,24 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         setMeasuredDimension(
                 getMeasuredWidth(widthMode, specWidth, totalWidth),
                 getMeasuredHeight(heightMeasureSpec, mMeasureViews));
+    }
+
+    private boolean isProtected(View child) {
+        return mProtectedSlots.contains(((StatusIconDisplayable) child).getSlot());
+    }
+
+    /** Width needed for the icons which must stay visible, valid after measuring. */
+    int getProtectedWidth() {
+        int width = getPaddingStart() + getPaddingEnd();
+        boolean hasOthers = false;
+        for (View child : mMeasureViews) {
+            if (isProtected(child)) {
+                width += getViewTotalMeasuredWidth(child) + mIconSpacing;
+            } else {
+                hasOthers = true;
+            }
+        }
+        return hasOthers ? width + mUnderflowWidth : width;
     }
 
     private int getMeasuredHeight(int heightMeasureSpec, List<View> measuredChildren) {
@@ -322,6 +358,7 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
      */
     private void calculateIconTranslations() {
         mLayoutStates.clear();
+        mLayoutViews.clear();
         float width = getWidth();
         float translationX = width - getPaddingEnd();
         float contentStart = getPaddingStart();
@@ -349,6 +386,7 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
             childState.visibleState = STATE_ICON;
             childState.setXTranslation(translationX);
             mLayoutStates.add(0, childState);
+            mLayoutViews.add(0, child);
 
             // Shift translationX over by mIconSpacing for the next view.
             translationX -= mIconSpacing;
@@ -363,27 +401,46 @@ public class StatusIconContainer extends AlphaOptimizedLinearLayout {
         // break the for loop with mUnderflowStart staying 0(initial value), causing the dot be
         // placed at the leftest side.
         mUnderflowStart = (int) Math.max(contentStart, width - getPaddingEnd() - mUnderflowWidth);
-        int visible = 0;
-        int firstUnderflowIndex = -1;
-        for (int i = totalVisible - 1; i >= 0; i--) {
-            StatusIconState state = mLayoutStates.get(i);
-            // Allow room for underflow if we found we need it in onMeasure
-            if ((mNeedsUnderflow && (state.getXTranslation() < (contentStart + mUnderflowWidth)))
-                    || (mShouldRestrictIcons && (visible >= maxVisible))) {
-                firstUnderflowIndex = i;
-                break;
+        final boolean tooMany = mShouldRestrictIcons && totalVisible > maxVisible;
+        if (mNeedsUnderflow || tooMany) {
+            // Protected icons get their place first, the others share what is left. Icons far from
+            // the battery collapse first.
+            float room = width - getPaddingStart() - getPaddingEnd() - mUnderflowWidth
+                    + mIconSpacing;
+            int slotsLeft = tooMany ? maxVisible : Integer.MAX_VALUE;
+            for (View child : mLayoutViews) {
+                if (isProtected(child)) {
+                    room -= getViewTotalWidth(child) + mIconSpacing;
+                    slotsLeft--;
+                }
             }
-            mUnderflowStart = (int) Math.max(
-                    contentStart, state.getXTranslation() - mUnderflowWidth - mIconSpacing);
-            visible++;
-        }
 
-        if (firstUnderflowIndex != -1) {
+            float x = width - getPaddingEnd();
+            boolean collapsing = false;
+            final ArrayList<StatusIconState> collapsed = new ArrayList<>();
+            for (int i = totalVisible - 1; i >= 0; i--) {
+                final View child = mLayoutViews.get(i);
+                final StatusIconState state = mLayoutStates.get(i);
+                final int childWidth = getViewTotalWidth(child);
+                if (!isProtected(child)) {
+                    if (collapsing || slotsLeft <= 0 || childWidth + mIconSpacing > room) {
+                        collapsing = true;
+                        collapsed.add(state);
+                        continue;
+                    }
+                    room -= childWidth + mIconSpacing;
+                    slotsLeft--;
+                }
+                x -= childWidth;
+                state.setXTranslation(x);
+                x -= mIconSpacing;
+                mUnderflowStart = (int) Math.max(contentStart, x - mUnderflowWidth);
+            }
+
             int totalDots = 0;
             int dotWidth = mStaticDotDiameter + mDotPadding;
             int dotOffset = mUnderflowStart + mUnderflowWidth - mIconDotFrameWidth;
-            for (int i = firstUnderflowIndex; i >= 0; i--) {
-                StatusIconState state = mLayoutStates.get(i);
+            for (StatusIconState state : collapsed) {
                 if (totalDots < MAX_DOTS) {
                     state.setXTranslation(dotOffset);
                     state.visibleState = STATE_DOT;

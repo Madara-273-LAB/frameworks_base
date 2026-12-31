@@ -19,10 +19,12 @@ package com.android.systemui.statusbar.featurepods.media.domain.interactor
 import android.app.PendingIntent
 import android.content.Context
 import android.database.ContentObserver
+import android.graphics.drawable.BitmapDrawable
 import android.provider.Settings
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
@@ -45,6 +47,7 @@ import com.android.systemui.media.remedia.shared.model.MediaSessionState
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.featurepods.media.shared.model.MediaControlChipModel
+import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings.MEDIA_CONTROLS
 import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings.SHOW_LYRICS
 import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandFeatureEnabled
@@ -134,12 +137,47 @@ constructor(
         }
     }
 
-    private val mediaControlState: Flow<MediaControlState> =
+    private val mediaCardState: Flow<MediaControlState> =
         if (MediaControlsInComposeFlag.isEnabled) {
             mediaControlChipModelForScene
         } else {
             mediaControlChipModelLegacy
         }
+
+    /**
+     * Whatever plays according to the media sessions. An app which resumes from the background may
+     * not post its media notification, so there is no card for it although it is playing.
+     */
+    private val playingSessionState: Flow<MediaControlState> =
+        isDynamicIslandEnabled
+            .flatMapLatest { enabled ->
+                if (enabled) {
+                    playingSessionFlow(
+                        context = context,
+                        activityStarter = activityStarter,
+                        activityIntentHelper = activityIntentHelper,
+                        lockscreenUserManager = lockscreenUserManager,
+                        keyguardStateController = keyguardStateController,
+                    )
+                } else {
+                    flowOf(MediaControlState.Hidden)
+                }
+            }
+            .stateIn(
+                backgroundScope,
+                SharingStarted.WhileSubscribed(),
+                MediaControlState.Hidden,
+            )
+
+    private val mediaControlState: Flow<MediaControlState> =
+        combine(mediaCardState, playingSessionState) { card, session ->
+                when {
+                    card.model?.isPlaying == true || session.model == null -> card
+                    session.model?.packageName == card.model?.packageName -> card
+                    else -> session
+                }
+            }
+            .distinctUntilChanged()
 
     private val livePlaybackInfo: Flow<PlaybackInfo?> =
         mediaControlState
@@ -201,12 +239,7 @@ constructor(
 
     private fun updateDynamicIslandState() {
         isDynamicIslandEnabled.value =
-            Settings.System.getIntForUser(
-                context.contentResolver,
-                Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
-                0,
-                UserHandle.USER_CURRENT
-            ) != 0
+            DynamicIslandFeatureSettings.isDynamicIslandEnabled(context)
     }
 
     private fun setupLyricsWorker() {
@@ -416,6 +449,154 @@ private fun MediaSession.Token?.toSeekAction(context: Context): ((Long) -> Unit)
             }
         }
     }
+}
+
+private fun playingSessionFlow(
+    context: Context,
+    activityStarter: ActivityStarter,
+    activityIntentHelper: ActivityIntentHelper,
+    lockscreenUserManager: NotificationLockscreenUserManager,
+    keyguardStateController: KeyguardStateController,
+): Flow<MediaControlState> = callbackFlow {
+    val sessionManager = context.getSystemService(MediaSessionManager::class.java)
+    if (sessionManager == null) {
+        trySend(MediaControlState.Hidden)
+        awaitClose {}
+        return@callbackFlow
+    }
+    val handler = Handler(Looper.getMainLooper())
+    val callbacks = mutableMapOf<MediaController, MediaController.Callback>()
+    var shownToken: MediaSession.Token? = null
+
+    fun update(metadataChanged: Boolean) {
+        val controller =
+            callbacks.keys.firstOrNull { it.playbackState?.isActivePlaybackState() == true }
+                // Stays while it is paused, so that its popup can start it again.
+                ?: callbacks.keys.firstOrNull { it.sessionToken == shownToken }
+        // Players report their position all the time, only a new session or track matters here.
+        if (controller?.sessionToken == shownToken && !metadataChanged) {
+            return
+        }
+        shownToken = controller?.sessionToken
+        trySend(
+            controller?.toMediaControlState(
+                context = context,
+                openApp =
+                    controller.sessionActivity.toAction(
+                        activityStarter = activityStarter,
+                        activityIntentHelper = activityIntentHelper,
+                        lockscreenUserManager = lockscreenUserManager,
+                        keyguardStateController = keyguardStateController,
+                    ),
+            ) ?: MediaControlState.Hidden
+        )
+    }
+
+    fun unregisterCallbacks() {
+        callbacks.forEach { (controller, callback) ->
+            runCatching { controller.unregisterCallback(callback) }
+        }
+        callbacks.clear()
+    }
+
+    fun setControllers(controllers: List<MediaController>) {
+        unregisterCallbacks()
+        controllers.forEach { controller ->
+            val callback =
+                object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) {
+                        update(metadataChanged = false)
+                    }
+
+                    override fun onMetadataChanged(metadata: MediaMetadata?) {
+                        update(metadataChanged = controller.sessionToken == shownToken)
+                    }
+                }
+            callbacks[controller] = callback
+            controller.registerCallback(callback, handler)
+        }
+        update(metadataChanged = false)
+    }
+
+    val listener =
+        MediaSessionManager.OnActiveSessionsChangedListener { setControllers(it.orEmpty()) }
+    trySend(MediaControlState.Hidden)
+    handler.post {
+        runCatching {
+            sessionManager.addOnActiveSessionsChangedListener(listener, null, handler)
+            setControllers(sessionManager.getActiveSessions(null))
+        }
+    }
+    awaitClose {
+        handler.post {
+            sessionManager.removeOnActiveSessionsChangedListener(listener)
+            unregisterCallbacks()
+        }
+    }
+}
+
+private fun MediaController.toMediaControlState(
+    context: Context,
+    openApp: (() -> Unit)?,
+): MediaControlState {
+    val packageManager = context.packageManager
+    val appInfo = runCatching { packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
+    val appName = appInfo?.let { packageManager.getApplicationLabel(it).toString() }
+    val description = appName?.let { ContentDescription.Loaded(it) }
+    val launcherIcon =
+        appInfo?.let { UiIcon.Loaded(packageManager.getApplicationIcon(it), description) }
+    val metadata = metadata
+    val artwork =
+        metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+    val controls = transportControls
+    return MediaControlState(
+        model =
+            MediaControlChipModel(
+                packageName = packageName,
+                appIcon = launcherIcon.takeIf { artwork != null },
+                // The launcher icon is colorful, it must not be tinted like a notification icon.
+                artworkIcon =
+                    artwork?.let {
+                        UiIcon.Loaded(BitmapDrawable(context.resources, it), description)
+                    } ?: launcherIcon,
+                appName = appName,
+                artistName =
+                    metadata?.getText(MediaMetadata.METADATA_KEY_ARTIST)
+                        ?: metadata?.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+                songName =
+                    metadata?.getText(MediaMetadata.METADATA_KEY_TITLE)?.ifBlank { null }
+                        ?: metadata?.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                            ?.ifBlank { null }
+                        ?: appName
+                        ?: packageName,
+                playOrPause = playbackState?.toPlayPauseAction(context, this),
+                nextAction =
+                    MediaAction(
+                        icon = context.getDrawable(R.drawable.ic_media_next),
+                        action = Runnable { controls.skipToNext() },
+                        contentDescription =
+                            context.getString(R.string.controls_media_button_next),
+                        background = null,
+                    ),
+                previousAction =
+                    MediaAction(
+                        icon = context.getDrawable(R.drawable.ic_media_prev),
+                        action = Runnable { controls.skipToPrevious() },
+                        contentDescription =
+                            context.getString(R.string.controls_media_button_prev),
+                        background = null,
+                    ),
+                openApp = openApp,
+                seekTo = sessionToken.toSeekAction(context),
+                durationMs = 0L,
+                positionMs = 0L,
+                canBeScrubbed = false,
+                isPlaying = true,
+            ),
+        token = sessionToken,
+    )
 }
 
 private fun MediaSession.Token?.playbackInfoFlow(context: Context): Flow<PlaybackInfo?> {

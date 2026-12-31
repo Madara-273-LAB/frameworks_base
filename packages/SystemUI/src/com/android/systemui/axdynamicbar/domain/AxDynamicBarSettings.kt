@@ -9,6 +9,7 @@ import com.android.systemui.axdynamicbar.model.IslandEvent
 import com.android.systemui.axdynamicbar.shared.EVENT_TYPE_IDS
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.util.settings.GlobalSettings
 import com.android.systemui.util.settings.SecureSettings
 import javax.inject.Inject
@@ -38,6 +39,10 @@ class AxDynamicBarSettings @Inject constructor(
 
     private val _isEnabled = MutableStateFlow(false)
     @get:JvmName("getIsEnabled") val isEnabled: StateFlow<Boolean> = _isEnabled.asStateFlow()
+
+    /** The dynamic island shows the same events, so it replaces the chip in the status bar. */
+    private val _isStatusBarChipEnabled = MutableStateFlow(false)
+    val isStatusBarChipEnabled: StateFlow<Boolean> = _isStatusBarChipEnabled.asStateFlow()
 
     private val _isKeyguardEnabled = MutableStateFlow(true)
     val isKeyguardEnabled: StateFlow<Boolean> = _isKeyguardEnabled.asStateFlow()
@@ -117,6 +122,12 @@ class AxDynamicBarSettings @Inject constructor(
             UserHandle.USER_ALL,
         )
         contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND),
+            false,
+            settingsObserver,
+            UserHandle.USER_ALL,
+        )
+        contentResolver.registerContentObserver(
             Settings.System.getUriFor(Settings.System.MEDIA_WAVEFORM_SEEKBAR),
             false,
             settingsObserver,
@@ -146,6 +157,8 @@ class AxDynamicBarSettings @Inject constructor(
     private fun refresh() {
         _isEnabled.value =
             secureSettings.getIntForUser(KEY_ENABLED, 0, UserHandle.USER_CURRENT) == 1
+        _isStatusBarChipEnabled.value =
+            _isEnabled.value && !DynamicIslandFeatureSettings.isDynamicIslandEnabled(context)
         _isKeyguardEnabled.value =
             secureSettings.getIntForUser(KEY_KEYGUARD_ENABLED, 1, UserHandle.USER_CURRENT) == 1
         _keyguardBatteryChipMode.value =

@@ -38,6 +38,7 @@ import com.android.systemui.lunaris.batterybar.BatteryBarController
 import com.android.systemui.lunaris.logo.LogoImage
 import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent.PerDisplaySingleton
 import com.android.systemui.statusbar.phone.LyricControllerModern
+import com.android.systemui.statusbar.phone.PhoneStatusBarView
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.res.R
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
@@ -114,7 +115,7 @@ constructor(
         val denyListed: Boolean,
         val hideForHun: Boolean,
         val chipStyle: Int,
-        val dynamicIslandEnabled: Boolean,
+        val dynamicIslandShown: Boolean,
         val position: Int,
         val visibilityModel: VisibilityModel,
         val gradientStartColor: Int = Color.parseColor("#FF6B6B"),
@@ -180,7 +181,7 @@ constructor(
                             denyListed = false,
                             hideForHun = false,
                             chipStyle = 0,
-                            dynamicIslandEnabled = context.contentResolver.readDynamicIslandEnabled(),
+                            dynamicIslandShown = false,
                             position = context.contentResolver.readClockPosition(),
                             visibilityModel = VisibilityModel(View.GONE, true),
                             gradientStartColor = context.contentResolver.readGradientStartColor(),
@@ -208,8 +209,6 @@ constructor(
                     Settings.System.getUriFor(Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE)
                 val gradientMaskTextUri: Uri =
                     Settings.System.getUriFor(Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_MASK_TEXT)
-                val dynamicIslandUri: Uri =
-                    Settings.System.getUriFor(Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND)
 
                 val taskStackListener =
                     object : TaskStackChangeListener {
@@ -290,11 +289,6 @@ constructor(
                                            gradientMaskText =
                                                context.contentResolver.readGradientMaskText()
                                        )
-                                    dynamicIslandUri ->
-                                        current.copy(
-                                            dynamicIslandEnabled =
-                                                context.contentResolver.readDynamicIslandEnabled()
-                                        )
                                     else -> current
                                 }
                             }
@@ -303,7 +297,7 @@ constructor(
 
                 val urisToObserve = listOf(clockAutoHideUri, iconHideListUri, statusBarClockUri,
                     statusBarClockChipUri, gradientStartColorUri, gradientEndColorUri, gradientAngleUri,
-                    gradientMaskTextUri, dynamicIslandUri)
+                    gradientMaskTextUri)
                 urisToObserve.forEach { uri ->
                     context.contentResolver.registerContentObserver(
                         uri,
@@ -508,6 +502,14 @@ constructor(
                             }
                     }
 
+                    (view as? PhoneStatusBarView)?.let { statusBarView ->
+                        launch {
+                            statusBarView.isIslandShown().collect { shown ->
+                                clockState.update { it.copy(dynamicIslandShown = shown) }
+                            }
+                        }
+                    }
+
                     launch {
                         var lastChipStyle: Int? = null
                         var lastClockPosition: Int? = null
@@ -517,9 +519,21 @@ constructor(
                         var lastGradientMaskText: Boolean? = null
 
                         clockState.collect { state ->
+                            // The island needs the center, so the clock moves to the left while
+                            // the island is shown
+                            val position =
+                                if (
+                                    state.position == CLOCK_POSITION_CENTER &&
+                                        state.dynamicIslandShown
+                                ) {
+                                    CLOCK_POSITION_LEFT
+                                } else {
+                                    state.position
+                                }
+
                             // We only want to hide left clock for HUN
                             val hunBlocksClock =
-                                state.position == CLOCK_POSITION_LEFT && state.hideForHun
+                                position == CLOCK_POSITION_LEFT && state.hideForHun
 
                             // Apply denylist on top of ViewModel visibility
                             val finalVisibility =
@@ -527,9 +541,7 @@ constructor(
                                     state.visibilityModel.visibility == View.VISIBLE &&
                                         !hunBlocksClock &&
                                         !state.autoHide &&
-                                        !state.denyListed &&
-                                        !(state.position == CLOCK_POSITION_CENTER &&
-                                            state.dynamicIslandEnabled)
+                                        !state.denyListed
                                 ) {
                                     state.visibilityModel
                                 } else {
@@ -538,7 +550,7 @@ constructor(
 
                             // Pick active clock view
                             val activeClock: Clock =
-                                when (state.position) {
+                                when (position) {
                                     CLOCK_POSITION_CENTER -> centerClock ?: leftClock
                                     CLOCK_POSITION_RIGHT -> rightClock ?: leftClock
                                     CLOCK_POSITION_LEFT -> leftClock
@@ -562,7 +574,7 @@ constructor(
                                     lastGradientMaskText != state.gradientMaskText
                                 )
                             val chipNeedsUpdate = (lastChipStyle != state.chipStyle)
-                                        || (lastClockPosition != state.position)
+                                        || (lastClockPosition != position)
                                         || gradientParamsChanged
                             if (chipNeedsUpdate) {
                                 applyClockChip(
@@ -581,7 +593,7 @@ constructor(
                                     gradientMaskText = state.gradientMaskText,
                                 )
                                 lastChipStyle = state.chipStyle
-                                lastClockPosition = state.position
+                                lastClockPosition = position
                                 lastGradientStartColor = state.gradientStartColor
                                 lastGradientEndColor = state.gradientEndColor
                                 lastGradientAngle = state.gradientAngle
@@ -597,9 +609,20 @@ constructor(
                             context = view.context,
                             lyricContainer = lyricContainer,
                             leftSideView = leftSideView,
-                            centeredAreaView = centeredAreaView
+                            centeredAreaView = centeredAreaView,
+                            isIslandInCenter = {
+                                (view as? PhoneStatusBarView)?.isIslandShownInCenter == true
+                            },
                         ).also { controller ->
                             controller.attach()
+                        }
+                    }
+
+                    (view as? PhoneStatusBarView)?.let { statusBarView ->
+                        launch {
+                            statusBarView.isIslandShown().collect {
+                                lyricController?.updateCenteredArea()
+                            }
                         }
                     }
 
@@ -777,15 +800,6 @@ constructor(
             0,
             UserHandle.USER_CURRENT,
         ) == GRADIENT_TEXT_STYLE_MASK
-    
-    private fun ContentResolver.readDynamicIslandEnabled(): Boolean {
-        return Settings.System.getIntForUser(
-            this,
-            Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
-            0,
-            UserHandle.USER_CURRENT,
-        ) != 0
-    }
 
     private fun shouldClockAutoHideForCurrentTask(): Boolean {
         return ActivityManagerWrapper.getInstance()

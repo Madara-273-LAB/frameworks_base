@@ -133,6 +133,7 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
         mLogBuffer = logBuffer;
         mStatusBarWindowView = statusBarWindowViewInflater.inflate(context);
         mFragmentService = fragmentService;
+        mStatusBarWindowView.setBottomOverflowListener(() -> apply(mCurrentState));
         mLaunchAnimationContainer = mStatusBarWindowView.findViewById(
                 R.id.status_bar_launch_animation_container);
         mLpChanged = new WindowManager.LayoutParams();
@@ -390,12 +391,14 @@ public class StatusBarWindowControllerImpl implements StatusBarWindowController 
     }
 
     private void applyHeight(State state) {
-        mLpChanged.height =
-                state.mIsLaunchAnimationRunning ? ViewGroup.LayoutParams.MATCH_PARENT : mBarHeight;
+        final int overflow = mStatusBarWindowView.getBottomOverflow();
+        mLpChanged.height = state.mIsLaunchAnimationRunning
+                ? ViewGroup.LayoutParams.MATCH_PARENT : mBarHeight + overflow;
         for (int rot = Surface.ROTATION_0; rot <= Surface.ROTATION_270; rot++) {
             int height = SystemBarUtils.getStatusBarHeightForRotation(mContext, rot);
             mLpChanged.paramsForRotation[rot].height =
-                    state.mIsLaunchAnimationRunning ? ViewGroup.LayoutParams.MATCH_PARENT : height;
+                    state.mIsLaunchAnimationRunning
+                            ? ViewGroup.LayoutParams.MATCH_PARENT : height + overflow;
             // The status bar height could change at runtime if one display has a cutout while
             // another doesn't (like some foldables). It could also change when using debug cutouts.
             // So, we need to re-fetch the height and re-apply it to the insets each time to avoid

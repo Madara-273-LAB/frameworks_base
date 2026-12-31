@@ -16,28 +16,36 @@
 
 package com.android.systemui.statusbar.featurepods.popups.ui.viewmodel
 
+import android.app.ActivityManager
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
+import android.view.Display
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInteractor
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.lifecycle.ExclusiveActivatable
+import com.android.systemui.shared.system.ActivityManagerWrapper
+import com.android.systemui.shared.system.TaskStackChangeListener
+import com.android.systemui.shared.system.TaskStackChangeListeners
 import com.android.systemui.statusbar.featurepods.alarm.ui.viewmodel.AlarmPopupChipViewModel
 import com.android.systemui.statusbar.featurepods.flashlight.ui.viewmodel.FlashlightPopupChipViewModel
 import com.android.systemui.statusbar.featurepods.livescore.ui.viewmodel.LiveScorePopupChipViewModel
 import com.android.systemui.statusbar.featurepods.av.ui.viewmodel.AvControlsChipViewModel
 import com.android.systemui.statusbar.featurepods.media.ui.viewmodel.MediaControlChipViewModel
 import com.android.systemui.statusbar.featurepods.popups.StatusBarPopupChips
+import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.featurepods.popups.ui.model.PopupChipId
 import com.android.systemui.statusbar.featurepods.popups.ui.model.PopupChipModel
+import com.android.systemui.statusbar.featurepods.popups.ui.model.PopupContentModel
 import com.android.systemui.statusbar.featurepods.screenrecord.ui.viewmodel.ScreenRecordPopupChipViewModel
 import com.android.systemui.statusbar.featurepods.sharescreen.ui.viewmodel.ShareScreenPrivacyIndicatorViewModel
 import com.android.systemui.statusbar.featurepods.stopwatch.ui.viewmodel.StopwatchPopupChipViewModel
@@ -45,7 +53,9 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -90,9 +100,46 @@ constructor(
     /** The ID of the current chip that is showing its popup, or `null` if no chip is shown. */
     private var currentShownPopupChipId by mutableStateOf<PopupChipId?>(null)
 
+    /** The app on the screen. What it is doing is visible anyway, so the island leaves it out. */
+    private var foregroundPackage by mutableStateOf<String?>(null)
+    private val taskListener =
+        object : TaskStackChangeListener {
+            override fun onTaskMovedToFront(taskInfo: ActivityManager.RunningTaskInfo) {
+                if (taskInfo.displayId == Display.DEFAULT_DISPLAY) {
+                    foregroundPackage = taskInfo.topActivity?.packageName
+                }
+            }
+        }
+
+    private fun PopupChipModel.Shown.isOnScreen(): Boolean {
+        val owner =
+            when (val content = popupContent) {
+                is PopupContentModel.Media -> content.model.packageName
+                is PopupContentModel.Stopwatch -> content.model.packageName
+                is PopupContentModel.Alarm -> content.model.packageName
+                is PopupContentModel.LiveScore -> content.model.packageName
+                else -> null
+            }
+        return owner != null && owner == foregroundPackage
+    }
+
+    /** Paused music is not an ongoing task, the island only shows it while it plays. */
+    private var isMediaIdle by mutableStateOf(true)
+
+    private val isMediaInUse: Boolean
+        get() {
+            val content =
+                (mediaControlChip.chip as? PopupChipModel.Shown)?.popupContent
+                    as? PopupContentModel.Media
+            return content != null &&
+                (content.model.isPlaying || currentShownPopupChipId == PopupChipId.MediaControl)
+        }
+
     private val incomingPopupChipBundle: PopupChipBundle by derivedStateOf {
         PopupChipBundle(
-            media = mediaControlChip.chip,
+            media =
+                if (isMediaIdle) PopupChipModel.Hidden(PopupChipId.MediaControl)
+                else mediaControlChip.chip,
             screenRecord = screenRecordChip.chip,
             liveScore = liveScoreChip.chip,
             flashlight = flashlightChip.chip,
@@ -133,7 +180,11 @@ constructor(
                 )
             }
 
-        candidateChips.filterIsInstance<PopupChipModel.Shown>().map { chip ->
+        val visibleChips =
+            candidateChips.filterIsInstance<PopupChipModel.Shown>().filter { chip ->
+                chip.chipId == currentShownPopupChipId || !chip.isOnScreen()
+            }
+        visibleChips.map { chip ->
             chip.copy(
                 isPopupShown = chip.chipId == currentShownPopupChipId,
                 showPopup = { currentShownPopupChipId = chip.chipId },
@@ -153,9 +204,21 @@ constructor(
                 UserHandle.USER_ALL,
             )
             dynamicIslandObserver.onChange(false)
+            TaskStackChangeListeners.getInstance().registerTaskStackListener(taskListener)
+            foregroundPackage =
+                ActivityManagerWrapper.getInstance().runningTask?.topActivity?.packageName
             launch {
                 keyguardTransitionInteractor.isFinishedIn(KeyguardState.LOCKSCREEN)
                     .collectLatest { isOnLockscreen = it }
+            }
+            launch {
+                snapshotFlow { isMediaInUse }
+                    .distinctUntilChanged()
+                    .collectLatest { inUse ->
+                        // Skipping a track or a short pause must not make the island blink.
+                        if (!inUse) delay(MEDIA_IDLE_DELAY_MS)
+                        isMediaIdle = !inUse
+                    }
             }
             launch { avControlsChip.activate() }
             launch { mediaControlChip.activate() }
@@ -169,8 +232,13 @@ constructor(
                 awaitCancellation()
             } finally {
                 context.contentResolver.unregisterContentObserver(dynamicIslandObserver)
+                TaskStackChangeListeners.getInstance().unregisterTaskStackListener(taskListener)
             }
         }
+    }
+
+    private companion object {
+        const val MEDIA_IDLE_DELAY_MS = 3000L
     }
 
     private data class PopupChipBundle(
@@ -187,14 +255,8 @@ constructor(
             PopupChipModel.Hidden(chipId = PopupChipId.ShareScreenPrivacyIndicator),
     )
 
-    private fun readDynamicIslandEnabled(): Boolean {
-        return Settings.System.getIntForUser(
-            context.contentResolver,
-            Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
-            0,
-            UserHandle.USER_CURRENT,
-        ) != 0
-    }
+    private fun readDynamicIslandEnabled(): Boolean =
+        DynamicIslandFeatureSettings.isDynamicIslandEnabled(context)
 
     @AssistedFactory
     interface Factory {

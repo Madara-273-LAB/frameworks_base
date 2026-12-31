@@ -29,4 +29,5 @@ data class StopwatchPopupModel(
     val elapsedTimeText: String?,
     val onOpen: (() -> Unit)?,
     val actions: List<PopupActionModel> = emptyList(),
+    val packageName: String? = null,
 )

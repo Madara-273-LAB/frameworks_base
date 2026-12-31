@@ -124,7 +124,9 @@ constructor(
     private fun toPopupChipModel(state: AlarmPopupState): PopupChipModel {
         val alarm = state.nextAlarm?.takeIf { it.triggerTime > 0L }
         val activeNotification = state.activeNotification
-        if (alarm == null && activeNotification == null) {
+        // An alarm which is merely set has its own status bar icon. The island is only for one that
+        // is about to ring, rings or is snoozed, the clock posts a notification for all of these.
+        if (activeNotification == null) {
             return PopupChipModel.Hidden(PopupChipId.Alarm)
         }
 
@@ -167,6 +169,7 @@ constructor(
                 chipTimeText = chipTimeText,
                 fullTimeText = fullTimeText,
                 dayText = dayText,
+                packageName = activeNotification.sbn.packageName,
                 onOpen = onOpen,
                 actions =
                     buildList {
@@ -235,6 +238,8 @@ private data class AlarmPopupState(
 private fun NotificationEntry.isAlarmCandidate(): Boolean {
     val notification = sbn.notification
     return notification.contentIntent != null &&
+        // A stopwatch has its own chip.
+        notification.category != Notification.CATEGORY_STOPWATCH &&
         (
             notification.category == Notification.CATEGORY_ALARM ||
                 sbn.packageName.contains("clock", ignoreCase = true) ||

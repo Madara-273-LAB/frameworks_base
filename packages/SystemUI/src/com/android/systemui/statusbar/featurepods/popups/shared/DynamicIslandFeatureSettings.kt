@@ -48,6 +48,23 @@ object DynamicIslandFeatureSettings {
     const val POPUP_COLOR_MODE_BLUR = 1
     const val POPUP_COLOR_MODE_SOLID_BLACK = 2
 
+    /** On by default, but only where there is a camera cutout for the island to grow out of. */
+    fun isDynamicIslandEnabled(context: Context): Boolean {
+        val enabled =
+            Settings.System.getIntForUser(
+                context.contentResolver,
+                Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
+                -1,
+                UserHandle.USER_CURRENT,
+            )
+        return if (enabled == -1) hasDisplayCutout(context) else enabled != 0
+    }
+
+    private fun hasDisplayCutout(context: Context): Boolean =
+        context.resources
+            .getString(com.android.internal.R.string.config_mainBuiltInDisplayCutout)
+            .isNotBlank()
+
     fun ContentResolver.readDynamicIslandPopupColorMode(): Int {
         return Settings.System.getIntForUser(
             this,

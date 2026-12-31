@@ -94,6 +94,7 @@ import com.android.systemui.statusbar.core.RudimentaryBattery
 import com.android.systemui.statusbar.core.StatusBarConnectedDisplays
 import com.android.systemui.statusbar.core.StatusBarForDesktop
 import com.android.systemui.statusbar.events.domain.interactor.SystemStatusEventAnimationInteractor
+import com.android.systemui.statusbar.featurepods.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.featurepods.popups.ui.model.PopupChipId
 import com.android.systemui.statusbar.featurepods.popups.ui.compose.StatusBarDynamicIslandContainer
 import com.android.systemui.statusbar.layout.ui.viewmodel.AppHandlesViewModel
@@ -353,6 +354,9 @@ fun StatusBarRoot(
                         R.id.centered_area
                     )
 
+                val islandCamera =
+                    mutableStateOf<PhoneStatusBarView.IslandCamera?>(null)
+                val islandRoom = mutableStateOf(Int.MAX_VALUE)
                 val composeView =
                     ComposeView(context).apply {
                         layoutParams =
@@ -370,8 +374,18 @@ fun StatusBarRoot(
                         )
 
                         setContent {
+                            val islandAlpha =
+                                statusBarViewModel.dynamicIslandAlpha.collectAsState(initial = 1f)
                             StatusBarDynamicIslandContainer(
-                                chips = statusBarViewModel.popupChips,
+                                activeChips = statusBarViewModel.popupChips,
+                                isAllowed =
+                                    statusBarViewModel.canShowOngoingActivityChips
+                                        .collectAsState(initial = false)
+                                        .value,
+                                shadeAlpha = { islandAlpha.value },
+                                camera = islandCamera.value,
+                                roomPx = islandRoom.value,
+                                onIslandShownChanged = phoneStatusBarView::setIslandShown,
                                 onMediaControlPopupVisibilityChanged = { popupShowing ->
                                     mediaHierarchyManager.isMediaControlPopupShowing =
                                         popupShowing
@@ -387,7 +401,11 @@ fun StatusBarRoot(
                             )
                         }
                     }
-                centeredArea.addView(composeView)
+                phoneStatusBarView.setIslandView(
+                    composeView,
+                    { camera -> islandCamera.value = camera },
+                    { room -> islandRoom.value = room },
+                )
 
                 val islandVisibilityResetListener =
                     ViewTreeObserver.OnGlobalLayoutListener {
@@ -582,7 +600,7 @@ private fun addStartSideComposable(
                         )
                     }
 
-                val axEnabled by axDynamicBarChipViewModel.interactor.settings.isEnabled.collectAsState()
+                val axEnabled by axDynamicBarChipViewModel.interactor.settings.isStatusBarChipEnabled.collectAsState()
                 if (axEnabled) {
                     AxDynamicBarChip(
                         viewModel = axDynamicBarChipViewModel,
@@ -854,11 +872,7 @@ private var lastIslandBounds = android.graphics.Rect()
 private var dynamicIslandSettingEnabled = false
 
 private fun isDynamicIslandSettingEnabled(context: Context): Boolean =
-    Settings.System.getInt(
-        context.contentResolver,
-        Settings.System.STATUS_BAR_SHOW_DYNAMIC_ISLAND,
-        0,
-    ) != 0
+    DynamicIslandFeatureSettings.isDynamicIslandEnabled(context)
 
 private fun collapseOverlappingStatusIcons(
     statusIconContainer: StatusIconContainer?,

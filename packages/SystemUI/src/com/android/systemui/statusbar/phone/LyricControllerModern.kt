@@ -22,6 +22,7 @@ class LyricControllerModern(
     private val lyricContainer: View,
     private val leftSideView: View?,
     private val centeredAreaView: View?,
+    private val isIslandInCenter: () -> Boolean = { false },
 ) : LyricViewController(context, lyricContainer.rootView) {
 
     private var settingsObserver: ContentObserver? = null
@@ -38,7 +39,7 @@ class LyricControllerModern(
         lyricContainer.visibility = View.VISIBLE
         // Hide left side and centered area when showing lyrics
         leftSideView?.visibility = View.GONE
-        centeredAreaView?.visibility = View.GONE
+        updateCenteredArea()
     }
 
     override fun hideLyricView(animate: Boolean) {
@@ -48,6 +49,12 @@ class LyricControllerModern(
         // when lyrics are hidden to restore the normal status bar layout
         leftSideView?.visibility = View.VISIBLE
         centeredAreaView?.visibility = View.VISIBLE
+    }
+
+    /** The island stays at a centered camera, the row leaves room for it on its own. */
+    fun updateCenteredArea() {
+        if (lyricContainer.visibility != View.VISIBLE) return
+        centeredAreaView?.visibility = if (isIslandInCenter()) View.VISIBLE else View.GONE
     }
 
     fun attach() {

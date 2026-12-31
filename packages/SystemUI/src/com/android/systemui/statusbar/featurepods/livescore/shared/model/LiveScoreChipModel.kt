@@ -27,4 +27,5 @@ data class LiveScoreChipModel(
     val score: String,
     val subtitle: String?,
     val onOpen: (() -> Unit)?,
+    val packageName: String? = null,
 )

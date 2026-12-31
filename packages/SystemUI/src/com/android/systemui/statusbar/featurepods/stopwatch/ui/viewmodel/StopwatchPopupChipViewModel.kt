@@ -187,6 +187,7 @@ private fun NotificationEntry.toStopwatchModel(
                 keyguardStateController = keyguardStateController,
             ),
         actions = notification.toStopwatchActions(context),
+        packageName = sbn.packageName,
     )
 }
 
