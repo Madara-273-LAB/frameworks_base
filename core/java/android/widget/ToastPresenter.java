@@ -386,7 +386,7 @@ public class ToastPresenter {
                     presenterContext != null ? presenterContext : mView.getContext();
             mAxToastBlurController =
                     AxDialogBlurController.createToast(
-                            context, mView, windowManager, mParams, mPackageName);
+                            context, mView, mParams, mPackageName);
             if (mAxToastBlurController != null) {
                 mParams.flags |= WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED;
                 mAxToastBlurController.attachToView();

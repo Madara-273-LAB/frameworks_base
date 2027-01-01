@@ -9,11 +9,8 @@ import android.app.ActivityManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
@@ -23,14 +20,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemProperties;
 import android.provider.Settings;
 import android.util.ArrayMap;
-import android.util.ArraySet;
-import android.view.CrossWindowBlurListeners;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewRootImpl;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
@@ -42,11 +35,16 @@ import com.android.internal.graphics.drawable.AxBlurRimPainter;
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ArrayUtils;
 
-import java.util.function.Consumer;
-
-/** @hide */
+/**
+ * Draws the glass rim on dialogs and toasts when the user asks for it. The surface below stays
+ * as the app made it, solid and in its own color.
+ *
+ * @hide
+ */
 public final class AxDialogBlurController {
-    private static final int SURFACE_ALPHA = 0x8A;
+    // On a solid surface a wide edge looks like a frame.
+    private static final float SOLID_RIM_WIDTH_SCALE = 0.4f;
+    private static final float SOLID_RIM_ALPHA = 0.6f;
     private static final String[] BLUR_EXCLUDED_PACKAGES = {
             "com.google.android.inputmethod.latin",
 	    "com.google.android.projection.gearhead",
@@ -60,14 +58,10 @@ public final class AxDialogBlurController {
     private final Context mContext;
     private final Window mWindow;
     private final View mRootView;
-    private final WindowManager.LayoutParams mToastParams;
     private final ContentResolver mResolver;
-    private final WindowManager mWindowManager;
     private final ArrayMap<View, BackgroundRenderer> mBackgrounds = new ArrayMap<>();
-    private final ArraySet<BackgroundRenderer> mActiveRenderers = new ArraySet<>();
     private final AxBlurCustomization mCustomization;
     private BlurObservers mObservers;
-    private AxBlurCustomization.State mCustomizationState;
     private final ViewTreeObserver.OnPreDrawListener mPreDrawListener = () -> {
         updateBackgrounds();
         return true;
@@ -84,9 +78,7 @@ public final class AxDialogBlurController {
                     stop();
                 }
             };
-    private boolean mCrossWindowBlurEnabled;
-    private boolean mBlurEnabled;
-    private int mRadius;
+    private AxBlurCustomization.Rim mRim = AxBlurCustomization.Rim.NONE;
     private int mGeneration;
 
     public static AxDialogBlurController create(Window window, DecorView decor, boolean isDialog) {
@@ -95,43 +87,35 @@ public final class AxDialogBlurController {
                 || !isSupported(window.getContext())) {
             return null;
         }
-        return new AxDialogBlurController(window.getContext(), decor, window, null,
-                window.getWindowManager());
+        return new AxDialogBlurController(window.getContext(), decor, window);
     }
 
     public static AxDialogBlurController createToast(Context context, View view,
-            WindowManager windowManager, WindowManager.LayoutParams params, String packageName) {
+            WindowManager.LayoutParams params, String packageName) {
         if (params.type != WindowManager.LayoutParams.TYPE_TOAST
                 || ArrayUtils.contains(BLUR_EXCLUDED_PACKAGES, packageName)
                 || !isSupported(context)) {
             return null;
         }
-        return new AxDialogBlurController(context, view, null, params, windowManager);
+        return new AxDialogBlurController(context, view, null);
     }
 
     private static boolean isSupported(Context context) {
         final ApplicationInfo app = context.getApplicationInfo();
         return (app.isSystemApp() || app.isUpdatedSystemApp())
                 && !ArrayUtils.contains(BLUR_EXCLUDED_PACKAGES, app.packageName)
-                && CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED
-                && ActivityManager.isHighEndGfx()
-                && !SystemProperties.getBoolean("persist.sysui.disableBlur", false);
+                && ActivityManager.isHighEndGfx();
     }
 
-    private AxDialogBlurController(Context context, View rootView, Window window,
-            WindowManager.LayoutParams toastParams, WindowManager windowManager) {
+    private AxDialogBlurController(Context context, View rootView, Window window) {
         mContext = context;
         mWindow = window;
         mRootView = rootView;
-        mToastParams = toastParams;
         mResolver = context.getContentResolver();
-        mWindowManager = windowManager;
         mCustomization = AxBlurCustomization.getInstance(context);
-        mCustomizationState = mCustomization.getState();
     }
 
     public void prepare() {
-        mCrossWindowBlurEnabled = mWindowManager.isCrossWindowBlurEnabled();
         readSettings();
         updateBackgrounds();
     }
@@ -150,15 +134,10 @@ public final class AxDialogBlurController {
 
         final BlurObservers observers = new BlurObservers(handler);
         mObservers = observers;
-        mCrossWindowBlurEnabled = mWindowManager.isCrossWindowBlurEnabled();
         mCustomization.addListener(observers.mCustomizationListener);
-        mResolver.registerContentObserver(
-                Settings.Global.getUriFor(Settings.Global.DISABLE_WINDOW_BLURS), false,
-                observers.mSettingsObserver);
         mResolver.registerContentObserver(
                 Settings.System.getUriFor(Settings.System.DIALOG_BLUR_ENABLED), false,
                 observers.mSettingsObserver);
-        mWindowManager.addCrossWindowBlurEnabledListener(handler::post, observers.mBlurListener);
         mRootView.getViewTreeObserver().addOnPreDrawListener(mPreDrawListener);
         updateSettings();
     }
@@ -171,29 +150,17 @@ public final class AxDialogBlurController {
             mCustomization.removeListener(observers.mCustomizationListener);
             observers.mHandler.removeCallbacks(observers.mUpdateSettings);
             mResolver.unregisterContentObserver(observers.mSettingsObserver);
-            mWindowManager.removeCrossWindowBlurEnabledListener(observers.mBlurListener);
             if (mRootView.getViewTreeObserver().isAlive()) {
                 mRootView.getViewTreeObserver().removeOnPreDrawListener(mPreDrawListener);
             }
         }
-        mRadius = 0;
-        mBlurEnabled = false;
+        mRim = AxBlurCustomization.Rim.NONE;
         updateBackgrounds();
-        for (int i = mActiveRenderers.size() - 1; i >= 0; i--) {
-            final BackgroundRenderer renderer = mActiveRenderers.valueAt(i);
-            renderer.clear();
-            renderer.mView.invalidate();
-        }
-    }
-
-    boolean hasBlurBackgrounds() {
-        return !mBackgrounds.isEmpty();
     }
 
     private final class BlurObservers {
         private final Handler mHandler;
         private final ContentObserver mSettingsObserver;
-        private final Consumer<Boolean> mBlurListener;
         private final Runnable mCustomizationListener;
         private final Runnable mUpdateSettings = () -> {
             if (mObservers == this) updateSettings();
@@ -215,22 +182,12 @@ public final class AxDialogBlurController {
                     mUpdateSettings.run();
                 }
             };
-            mBlurListener = enabled -> {
-                if (mObservers != this) return;
-                mCrossWindowBlurEnabled = enabled;
-                updateSettings();
-            };
         }
     }
 
     private void updateSettings() {
         readSettings();
         updateBackgrounds();
-        for (int i = 0; i < mActiveRenderers.size(); i++) {
-            final BackgroundRenderer renderer = mActiveRenderers.valueAt(i);
-            renderer.mBlur.setBlurRadius(mRadius);
-            renderer.mView.invalidate();
-        }
         for (int i = 0; i < mBackgrounds.size(); i++) {
             mBackgrounds.keyAt(i).invalidate();
         }
@@ -238,26 +195,20 @@ public final class AxDialogBlurController {
     }
 
     private void readSettings() {
-        mCustomizationState = mCustomization.getState();
-        final int defaultDisabled =
-                SystemProperties.getBoolean("ro.custom.blur.enable", true) ? 0 : 1;
-        final boolean enabled = mCrossWindowBlurEnabled
-                && Settings.Global.getInt(mResolver, Settings.Global.DISABLE_WINDOW_BLURS,
-                        defaultDisabled) == 0
-                && Settings.System.getInt(mResolver, Settings.System.DIALOG_BLUR_ENABLED, 0) != 0;
-        mBlurEnabled = enabled;
-        final float defaultRadius = AxBlurCustomization.DEFAULT_RADIUS_DP
-                * mContext.getResources().getDisplayMetrics().density;
-        mRadius = enabled
-                ? Math.round(mCustomizationState.resolveRadius(mContext, defaultRadius)) : 0;
+        final AxBlurCustomization.Rim rim = mCustomization.getState().rim;
+        if (!rim.enabled || Settings.System.getInt(
+                mResolver, Settings.System.DIALOG_BLUR_ENABLED, 1) == 0) {
+            mRim = AxBlurCustomization.Rim.NONE;
+        } else if (rim.style == AxBlurCustomization.RIM_STYLE_SOFT_GLASS) {
+            mRim = rim.withWidthScale(SOLID_RIM_WIDTH_SCALE);
+        } else {
+            mRim = rim;
+        }
     }
 
     private void updateBackgrounds() {
-        final boolean hadBackgrounds = hasBlurBackgrounds();
         mGeneration++;
-        if (mRadius > 0
-                || (mBlurEnabled && (mCustomizationState.tintEnabled
-                        || mCustomizationState.rim.enabled))) {
+        if (mRim.enabled) {
             addBackgrounds(mRootView);
         }
         for (int i = mBackgrounds.size() - 1; i >= 0; i--) {
@@ -266,14 +217,9 @@ public final class AxDialogBlurController {
                 final View view = mBackgrounds.keyAt(i);
                 if (view.getAxDialogBlurRenderer() == renderer) {
                     view.setAxDialogBlurRenderer(null);
-                } else {
-                    renderer.clear();
                 }
                 mBackgrounds.removeAt(i);
             }
-        }
-        if (mWindow != null && hadBackgrounds != hasBlurBackgrounds()) {
-            ((DecorView) mRootView).updateSystemDialogBlurOpacity();
         }
     }
 
@@ -343,9 +289,7 @@ public final class AxDialogBlurController {
     public final class BackgroundRenderer {
         private final View mView;
         private final Drawable mBackground;
-        private BackgroundBlurDrawable mBlur;
-        private ViewRootImpl mBlurRoot;
-        private AxBlurRimPainter mRimPainter;
+        private final AxBlurRimPainter mRimPainter = new AxBlurRimPainter();
         private int mGeneration;
 
         private BackgroundRenderer(View view, Drawable background) {
@@ -358,25 +302,14 @@ public final class AxDialogBlurController {
         }
 
         public void draw(Canvas canvas, Drawable background) {
-            final ViewRootImpl root = mView.getViewRootImpl();
-            final boolean drawBlur = mRadius > 0
-                    || (mBlurEnabled && mCustomizationState.tintEnabled);
-            final boolean drawRim = mBlurEnabled && mCustomizationState.rim.enabled;
-            if ((!drawBlur && !drawRim)
-                    || !canvas.isHardwareAccelerated() || root == null
-                    || background.getAlpha() == 0
+            background.draw(canvas);
+            if (!mRim.enabled || !canvas.isHardwareAccelerated() || background.getAlpha() == 0
                     || Boolean.TRUE.equals(mView.getTag(R.id.ax_dialog_blur_owned))) {
-                clear();
-                background.draw(canvas);
                 return;
             }
             final Drawable surface = surfaceDrawable(background);
-            if (surface == null || surface.getBounds().isEmpty()) {
-                clear();
-                background.draw(canvas);
-                return;
-            }
-            final Rect surfaceBounds = surface.getBounds();
+            if (surface == null || surface.getBounds().isEmpty()) return;
+            final Rect bounds = surface.getBounds();
             float cornerRadius = 0f;
             float[] cornerRadii = null;
             if (surface instanceof GradientDrawable) {
@@ -388,130 +321,19 @@ public final class AxDialogBlurController {
                     cornerRadius = gradient.getCornerRadius();
                 }
             }
-            if (drawBlur) {
-                if (mBlurRoot != root) {
-                    clearBlur();
-                }
-                if (mBlur == null) {
-                    mBlurRoot = root;
-                    mBlur = root.createBackgroundBlurDrawable();
-                    mBlur.setApplyRenderNodeAlpha(true);
-                    mBlur.setColor(Color.TRANSPARENT);
-                    mActiveRenderers.add(this);
-                }
-                mBlur.setBounds(surfaceBounds);
-                mBlur.setBlurRadius(mRadius);
-                final Context context = mView.getContext();
-                // The same glass as the menus of the launcher.
-                final boolean glass = usesDefaultGlass(context, surface);
-                mBlur.setColor(glass || mCustomizationState.tintEnabled
-                        ? mCustomizationState.resolveSurfaceColor(context) : Color.TRANSPARENT);
-                final float windowAlpha =
-                        mWindow != null ? mWindow.getAttributes().alpha : mToastParams.alpha;
-                mBlur.setAlpha(Float.isFinite(windowAlpha)
-                        ? Math.round(background.getAlpha()
-                                * Math.max(0f, Math.min(1f, windowAlpha))) : 0);
-                if (cornerRadii != null) {
-                    mBlur.setCornerRadius((cornerRadii[0] + cornerRadii[1]) * 0.5f,
-                            (cornerRadii[2] + cornerRadii[3]) * 0.5f,
-                            (cornerRadii[6] + cornerRadii[7]) * 0.5f,
-                            (cornerRadii[4] + cornerRadii[5]) * 0.5f);
-                } else {
-                    mBlur.setCornerRadius(cornerRadius);
-                }
-                mBlur.draw(canvas);
-                if (!mCustomizationState.tintEnabled && !glass) {
-                    drawThemeSurface(canvas, background, surface);
-                }
-            } else {
-                clearBlur();
-                background.draw(canvas);
-            }
-            if (drawRim) {
-                if (mRimPainter == null) {
-                    mRimPainter = new AxBlurRimPainter();
-                }
-                mRimPainter.draw(
-                        canvas,
-                        mCustomizationState.rim,
-                        mView.getResources().getDisplayMetrics().density,
-                        surfaceBounds.left,
-                        surfaceBounds.top,
-                        surfaceBounds.right,
-                        surfaceBounds.bottom,
-                        cornerRadius,
-                        cornerRadii,
-                        background.getAlpha());
-            } else {
-                mRimPainter = null;
-            }
-        }
-
-        /** A surface that goes against the theme keeps its color, its text was made for it. */
-        private boolean usesDefaultGlass(Context context, Drawable surface) {
-            final boolean night = (context.getResources().getConfiguration().uiMode
-                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            if (night && mWindow != null) return true;
-            int color = Color.TRANSPARENT;
-            if (surface instanceof ColorDrawable) {
-                color = ((ColorDrawable) surface).getColor();
-            } else if (surface instanceof GradientDrawable) {
-                final ColorStateList fill = ((GradientDrawable) surface).getColor();
-                if (fill != null) {
-                    color = fill.getColorForState(surface.getState(), fill.getDefaultColor());
-                }
-            }
-            return Color.alpha(color) != 0 && (Color.luminance(color) > 0.5f) != night;
-        }
-
-        private void drawThemeSurface(Canvas canvas, Drawable background, Drawable surface) {
-            // A theme can already supply a translucent dialog background. Applying a second
-            // alpha to it washes out the theme color over bright content.
-            if (hasTranslucentFill(surface)) {
-                background.draw(canvas);
-                return;
-            }
-            final Rect bounds = background.getBounds();
-            final int save = canvas.saveLayerAlpha(bounds.left, bounds.top,
-                    bounds.right, bounds.bottom, SURFACE_ALPHA);
-            try {
-                background.draw(canvas);
-            } finally {
-                canvas.restoreToCount(save);
-            }
-        }
-
-        private boolean hasTranslucentFill(Drawable surface) {
-            if (surface.getAlpha() < 255) return true;
-            if (surface instanceof GradientDrawable) {
-                final GradientDrawable gradient = (GradientDrawable) surface;
-                final ColorStateList fill = gradient.getColor();
-                if (fill != null) {
-                    return Color.alpha(fill.getColorForState(gradient.getState(),
-                            fill.getDefaultColor())) < 255;
-                }
-                final int[] colors = gradient.getColors();
-                if (colors != null) {
-                    for (int color : colors) {
-                        if (Color.alpha(color) < 255) return true;
-                    }
-                }
-            }
-            return false;
-        }
-
-        private void clearBlur() {
-            if (mBlur != null) {
-                mBlur.setBlurRadius(0);
-                mBlur = null;
-            }
-            mBlurRoot = null;
-            mActiveRenderers.remove(this);
-        }
-
-        public void clear() {
-            clearBlur();
-            mRimPainter = null;
+            final boolean soft = mRim.style == AxBlurCustomization.RIM_STYLE_SOFT_GLASS;
+            mRimPainter.draw(
+                    canvas,
+                    mRim,
+                    mView.getResources().getDisplayMetrics().density,
+                    bounds.left,
+                    bounds.top,
+                    bounds.right,
+                    bounds.bottom,
+                    cornerRadius,
+                    cornerRadii,
+                    soft ? Math.round(background.getAlpha() * SOLID_RIM_ALPHA)
+                            : background.getAlpha());
         }
     }
 }

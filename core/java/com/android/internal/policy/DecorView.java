@@ -1729,8 +1729,7 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
         final boolean renderShadowsInCompositor = mWindow.mRenderShadowsInCompositor;
         // If we draw shadows in the compositor we don't need to force the surface to be
         // translucent.
-        if ((mAxDialogBlurController != null && mAxDialogBlurController.hasBlurBackgrounds())
-                || (winConfig.hasWindowShadow() && !renderShadowsInCompositor)) {
+        if (winConfig.hasWindowShadow() && !renderShadowsInCompositor) {
             // If the window has a shadow, it must be translucent.
             opacity = PixelFormat.TRANSLUCENT;
         } else{
@@ -1807,10 +1806,6 @@ public class DecorView extends FrameLayout implements RootViewSurfaceTaker, Wind
         }
 
         updateElevation();
-    }
-
-    void updateSystemDialogBlurOpacity() {
-        drawableChanged();
     }
 
     public void prepareSystemDialogBlur(boolean isDialog) {

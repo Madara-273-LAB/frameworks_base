@@ -26862,9 +26862,6 @@ public class View implements Drawable.Callback, KeyEvent.Callback,
     public void setAxDialogBlurRenderer(
             @Nullable AxDialogBlurController.BackgroundRenderer renderer) {
         if (mAxDialogBlurRenderer == renderer) return;
-        if (mAxDialogBlurRenderer != null) {
-            mAxDialogBlurRenderer.clear();
-        }
         mAxDialogBlurRenderer = renderer;
         computeOpaqueFlags();
         invalidate(true);
