@@ -16,7 +16,6 @@
 
 package com.android.systemui.lunaris.batterybar;
 
-import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -32,6 +31,8 @@ import android.util.Log;
 import android.util.MathUtils;
 import android.view.View;
 import android.view.animation.AccelerateInterpolator;
+import android.view.animation.AnimationUtils;
+import android.view.animation.Interpolator;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 
@@ -42,11 +43,15 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
 
     private static final String TAG = BatteryBar.class.getSimpleName();
 
-    // Total animation duration
-    private static final int ANIM_DURATION = 1000; // 5 seconds
+    // One sweep of the charging animation, and the rest before the next one
+    private static final long SWEEP_DURATION_MS = 1000;
+    private static final long SWEEP_PAUSE_MS = 3000;
 
-    // Cap the charging animation at 60fps so it doesn't hold the display at its peak rate.
-    private static final long ANIM_FRAME_MS = 1000 / 60;
+    // Longer than one frame at 120Hz and shorter than two: draws on every second frame there
+    // and on every frame at 60Hz, so the steps stay even.
+    private static final long SWEEP_FRAME_DELAY_MS = 10;
+
+    private static final Interpolator SWEEP_INTERPOLATOR = new AccelerateInterpolator();
 
     // When to use the low battery color
     private static final int BATTERY_LOW_VALUE = 20;
@@ -57,7 +62,10 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
     private boolean mBatteryCharging = false;
     private boolean shouldAnimateCharging = true;
     private boolean isAnimating = false;
-    private ValueAnimator mChargeAnimator;
+    private boolean mScreenOff = false;
+    private long mSweepStart;
+    private final Runnable mSweepStarter = this::startSweep;
+    private final Runnable mSweepFrame = this::drawSweep;
 
     int mLocation;
     private int mColor;
@@ -204,8 +212,10 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
                 }
                 setProgress(mBatteryLevel);
             } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                mScreenOff = true;
                 stop();
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                mScreenOff = false;
                 if (mBatteryCharging && mBatteryLevel < 100) {
                     start();
                 }
@@ -282,27 +292,32 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
 
     @Override
     public void start() {
-        if (!shouldAnimateCharging || mChargerLayout == null)
+        if (isAnimating || mScreenOff || !shouldAnimateCharging || mChargerLayout == null)
             return;
 
-        if (mChargeAnimator == null) {
-            mChargeAnimator = ValueAnimator.ofFloat(0f, 1f);
-            mChargeAnimator.setInterpolator(new AccelerateInterpolator());
-            mChargeAnimator.setDuration(ANIM_DURATION);
-            mChargeAnimator.setRepeatCount(ValueAnimator.INFINITE);
-            mChargeAnimator.addUpdateListener(this::updateCharger);
-        }
-        mChargerLayout.setVisibility(View.VISIBLE);
-        if (!mChargeAnimator.isStarted()) {
-            mChargeAnimator.start();
-        }
         isAnimating = true;
+        startSweep();
     }
 
-    private void updateCharger(ValueAnimator animator) {
-        long time = animator.getCurrentPlayTime() % ANIM_DURATION;
-        float fraction = animator.getInterpolator().getInterpolation(
-                (time - time % ANIM_FRAME_MS) / (float) ANIM_DURATION);
+    private void startSweep() {
+        mSweepStart = AnimationUtils.currentAnimationTimeMillis();
+        moveCharger(0f);
+        mChargerLayout.setVisibility(View.VISIBLE);
+        postOnAnimation(mSweepFrame);
+    }
+
+    private void drawSweep() {
+        long time = Math.max(0, AnimationUtils.currentAnimationTimeMillis() - mSweepStart);
+        if (time >= SWEEP_DURATION_MS) {
+            mChargerLayout.setVisibility(View.INVISIBLE);
+            postDelayed(mSweepStarter, SWEEP_PAUSE_MS);
+            return;
+        }
+        moveCharger(SWEEP_INTERPOLATOR.getInterpolation(time / (float) SWEEP_DURATION_MS));
+        postOnAnimationDelayed(mSweepFrame, SWEEP_FRAME_DELAY_MS);
+    }
+
+    private void moveCharger(float fraction) {
         if (vertical) {
             mChargerLayout.setTranslationX(getX());
             mChargerLayout.setTranslationY(
@@ -316,9 +331,8 @@ public class BatteryBar extends RelativeLayout implements Animatable, TunerServi
 
     @Override
     public void stop() {
-        if (mChargeAnimator != null) {
-            mChargeAnimator.cancel();
-        }
+        removeCallbacks(mSweepStarter);
+        removeCallbacks(mSweepFrame);
         if (mChargerLayout != null) {
             mChargerLayout.setVisibility(View.GONE);
         }
