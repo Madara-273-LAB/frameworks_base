@@ -846,7 +846,6 @@
     <string name="qs_matrixx_open_player">Open player</string>
     <string name="qs_matrixx_player">Player</string>
     <string name="qs_matrixx_player_hint">Appears while something is playing</string>
-    <string name="qs_matrixx_controls">Player and sliders</string>
     <string name="qs_matrixx_brightness">Brightness</string>
     <string name="qs_matrixx_volume">Volume</string>
     <string name="qs_matrixx_move_back">Move back</string>

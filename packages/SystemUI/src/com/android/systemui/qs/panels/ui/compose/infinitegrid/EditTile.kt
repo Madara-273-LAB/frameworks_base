@@ -990,13 +990,22 @@ private fun AvailableTileGrid(
     dragAndDropState: DragAndDropState,
     onAddControl: (MatrixxControl) -> Unit,
 ) {
-    // Group and sort to get the proper order tiles should be displayed in
-    val groupedTileSpecs =
-        remember(tiles.fastMap { it.category }, tiles.fastMap { it.label }) {
-            groupAndSort(tiles).mapValues { tiles -> tiles.value.map { it.tileSpec } }
-        }
     val panel = LocalMatrixxPanel.current
     val controls = MatrixxControl.entries.filter { panel?.canShow(it) == true }
+    // Group and sort to get the proper order tiles should be displayed in
+    val groupedTileSpecs =
+        remember(tiles.fastMap { it.category }, tiles.fastMap { it.label }, controls) {
+            val grouped =
+                groupAndSort(tiles).mapValues { tiles -> tiles.value.map { it.tileSpec } }
+            if (controls.isEmpty()) {
+                grouped
+            } else {
+                // The player and the sliders come first among the utilities
+                val utilities =
+                    controls.map { it.spec } + grouped[TileCategory.UTILITIES].orEmpty()
+                (grouped + (TileCategory.UTILITIES to utilities)).toSortedMap()
+            }
+        }
     // Map of TileSpec to EditTileViewModel to use with the grouped tilespecs
     val viewModelsMap = remember(tiles) { tiles.associateBy { it.tileSpec } }
 
@@ -1007,14 +1016,11 @@ private fun AvailableTileGrid(
         modifier =
             Modifier.fillMaxWidth().wrapContentHeight().sysuiResTag(AVAILABLE_TILES_GRID_TEST_TAG),
     ) {
-        if (panel != null && controls.isNotEmpty()) {
-            AvailableControls(panel, controls, columns, onAddControl)
-        }
         groupedTileSpecs.entries.forEachIndexed { index, (category, tileSpecs) ->
             key(category) {
                 val shape =
                     when (index) {
-                        (if (controls.isEmpty()) 0 else -1) ->
+                        0 ->
                             RoundedCornerShape(
                                 topStart = GridBackgroundCornerRadius,
                                 topEnd = GridBackgroundCornerRadius,
@@ -1046,6 +1052,18 @@ private fun AvailableTileGrid(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                         ) {
                             for (tileSpec in row) {
+                                val control = controls.find { it.spec == tileSpec }
+                                if (control != null) {
+                                    key(tileSpec) {
+                                        AvailableControlCell(
+                                            control,
+                                            isCurrent = panel?.has(control) == true,
+                                            onAdd = { onAddControl(control) },
+                                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                                        )
+                                    }
+                                    continue
+                                }
                                 val viewModel = viewModelsMap[tileSpec] ?: continue
                                 key(tileSpec) {
                                     AvailableTileGridCell(
@@ -1441,78 +1459,28 @@ private fun LazyGridItemScope.TileGridCell(
     }
 }
 
-@Composable
-private fun CategoryHeader(category: TileCategory, modifier: Modifier = Modifier) {
-    CategoryHeader(category.iconId, category.label.load() ?: "", modifier)
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CategoryHeader(iconId: Int, label: String, modifier: Modifier = Modifier) {
+private fun CategoryHeader(category: TileCategory, modifier: Modifier = Modifier) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = spacedBy(8.dp),
         modifier = modifier,
     ) {
         Icon(
-            painter = painterResource(iconId),
+            painter = painterResource(category.iconId),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = label,
+            text = category.label.load() ?: "",
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
 
-/** The blocks of the control center, below the grid like the tiles that can be added. */
-@Composable
-private fun AvailableControls(
-    panel: MatrixxPanel,
-    controls: List<MatrixxControl>,
-    columns: Int,
-    onAdd: (MatrixxControl) -> Unit,
-) {
-    Column(
-        verticalArrangement = spacedBy(16.dp),
-        modifier =
-            Modifier.background(
-                    brush = SolidColor(MaterialTheme.colorScheme.surface),
-                    shape =
-                        RoundedCornerShape(
-                            topStart = GridBackgroundCornerRadius,
-                            topEnd = GridBackgroundCornerRadius,
-                        ),
-                    alpha = AVAILABLE_TILES_GRID_ALPHA,
-                )
-                .padding(16.dp),
-    ) {
-        CategoryHeader(
-            R.drawable.ic_brightness_full,
-            stringResource(R.string.qs_matrixx_controls),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        )
-        controls.chunked(columns).forEach { row ->
-            Row(
-                horizontalArrangement = spacedBy(TileArrangementPadding),
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-            ) {
-                for (control in row) {
-                    AvailableControlCell(
-                        control,
-                        isCurrent = panel.has(control),
-                        onAdd = { onAdd(control) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
-                repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
+/** The player or a slider in the list of tiles that can be added. */
 @Composable
 private fun AvailableControlCell(
     control: MatrixxControl,

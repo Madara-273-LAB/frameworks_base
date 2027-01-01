@@ -364,7 +364,6 @@
     <string name="qs_matrixx_open_player">Відкрити</string>
     <string name="qs_matrixx_player">Плеєр</string>
     <string name="qs_matrixx_player_hint">З\'являється, коли щось грає</string>
-    <string name="qs_matrixx_controls">Плеєр і повзунки</string>
     <string name="qs_matrixx_brightness">Яскравість</string>
     <string name="qs_matrixx_volume">Гучність</string>
     <string name="qs_matrixx_move_back">Пересунути назад</string>
