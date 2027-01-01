@@ -844,6 +844,13 @@
     <string name="qs_matrixx_last_played">Last played</string>
     <string name="qs_matrixx_resume">Resume</string>
     <string name="qs_matrixx_open_player">Open player</string>
+    <string name="qs_matrixx_player">Player</string>
+    <string name="qs_matrixx_player_hint">Appears while something is playing</string>
+    <string name="qs_matrixx_controls">Player and sliders</string>
+    <string name="qs_matrixx_brightness">Brightness</string>
+    <string name="qs_matrixx_volume">Volume</string>
+    <string name="qs_matrixx_move_back">Move back</string>
+    <string name="qs_matrixx_move_forward">Move forward</string>
 
     <!-- Content description for AV chip when camera is in use.-->
     <string name="accessibility_camera_in_use">Camera in use</string>

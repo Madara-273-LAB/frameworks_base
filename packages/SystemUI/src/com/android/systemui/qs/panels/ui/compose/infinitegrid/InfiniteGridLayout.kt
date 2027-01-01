@@ -18,10 +18,12 @@ package com.android.systemui.qs.panels.ui.compose.infinitegrid
 
 import android.provider.Settings
 import android.os.UserHandle
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.util.fastAny
+import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ContentScope
@@ -41,16 +45,17 @@ import com.android.systemui.haptics.msdl.qs.TileHapticsViewModelFactoryProvider
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.qs.flags.QSMaterialExpressiveTiles
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
-import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
 import com.android.systemui.qs.panels.ui.compose.ButtonGroupGrid
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
 import com.android.systemui.qs.panels.ui.compose.LocalMatrixxPanel
-import com.android.systemui.qs.panels.ui.compose.MatrixxMediaRow
+import com.android.systemui.qs.panels.ui.compose.MatrixxControlsLayout
+import com.android.systemui.qs.panels.ui.compose.MatrixxPanelBlock
 import com.android.systemui.qs.panels.ui.compose.PaginatableGridLayout
 import com.android.systemui.qs.panels.ui.compose.TileListener
+import com.android.systemui.qs.panels.ui.compose.blocks
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberClassicTileRowSpacing
 import com.android.systemui.qs.panels.ui.compose.bounceableInfo
-import com.android.systemui.qs.panels.ui.compose.matrixxTileIndexAt
+import com.android.systemui.qs.panels.ui.compose.matrixxGrid
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.DetailsViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
@@ -64,9 +69,39 @@ import com.android.systemui.res.R
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
-private object MatrixxMediaRowKey
-
 internal data class QsGridSpacing(val columns: Dp, val rows: Dp, val sidePadding: Dp)
+
+/** The side of the round small tiles, or null if the small tiles fill their cells. */
+@Composable
+internal fun qsRoundTileSize(classicStyle: Boolean): Dp? = when {
+    classicStyle -> classicTileIconBoxSize(rememberQSTileLabelHide())
+    rememberQSCardTileIconShapeKey() != null -> CommonTileDefaults.TileHeight
+    !rememberAxTileStyle() && rememberTileShapeMode() == 4 -> CommonTileDefaults.TileHeight
+    else -> null
+}
+
+private fun QsGridSpacing.cellWidth(width: Dp, count: Int) =
+    (width - sidePadding * 2 - columns * (count - 1)) / count
+
+/**
+ * Makes the columns as wide as the round tiles and gives the rest to the spaces between them. The
+ * outer tiles, the large tiles and the controls then end on the same lines. The names of the
+ * classic tiles need the whole cell, see [controlInset].
+ */
+internal fun QsGridSpacing.fitRoundTiles(
+    width: Dp, count: Int, roundSize: Dp?, classicStyle: Boolean,
+): QsGridSpacing {
+    if (classicStyle || roundSize == null || count < 2) return this
+    if (cellWidth(width, count) <= roundSize) return this
+    return copy(columns = (width - sidePadding * 2 - roundSize * count) / (count - 1))
+}
+
+/** How far the round classic tiles are from the sides of their cells. */
+internal fun QsGridSpacing.controlInset(
+    width: Dp, count: Int, roundSize: Dp?, classicStyle: Boolean,
+): Dp =
+    if (!classicStyle || roundSize == null) 0.dp
+    else ((cellWidth(width, count) - roundSize) / 2).coerceAtLeast(0.dp)
 
 @Composable
 internal fun qsGridSpacing(classicStyle: Boolean): QsGridSpacing {
@@ -161,57 +196,82 @@ constructor(
         } else {
             val bounceables =
                 remember(sizedTiles) { List(sizedTiles.size) { BounceableTileViewModel() } }
-            // A full-width control row goes after the first row of saved tiles. It does not
-            // participate in tile layout, row count, order or pagination.
-            val controlsIndex = remember(matrixxPanel != null, sizedTiles, columns) {
-                if (matrixxPanel == null) -1
-                else splitInRowsSequence(sizedTiles, columns).firstOrNull()?.size ?: 0
-            }
-            val spans = remember(sizedTiles, controlsIndex, columns) {
-                sizedTiles.fastMap { it.width }.toMutableList().apply {
-                    if (controlsIndex >= 0) add(controlsIndex, columns)
+            // The blocks of the panel have their own places, the tiles flow around them in the order
+            // they are saved
+            val cells =
+                remember(sizedTiles, matrixxPanel, columns) {
+                    val widths = sizedTiles.fastMap { it.width }
+                    val blocks = matrixxPanel?.blocks(widths, columns).orEmpty()
+                    matrixxGrid(widths, blocks, columns)
+                        // They only keep the blocks below from moving up
+                        .fastFilter { !it.isEmpty || blocks.isNotEmpty() }
                 }
-            }
-            
-            VerticalSpannedGrid(
-                columns = columns,
-                columnSpacing = spacing.columns,
-                rowSpacing = spacing.rows,
-                spans = spans,
-                keys = { index ->
-                    matrixxTileIndexAt(index, controlsIndex)?.let { sizedTiles[it].tile.spec }
-                        ?: MatrixxMediaRowKey
-                },
-                modifier = modifier.padding(horizontal = spacing.sidePadding),
-            ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-                val tileIndex = matrixxTileIndexAt(spanIndex, controlsIndex)
-                if (tileIndex == null) {
-                    MatrixxMediaRow(checkNotNull(matrixxPanel))
-                    return@VerticalSpannedGrid
-                }
-                val it = sizedTiles[tileIndex]
+            val spans = remember(cells) { cells.fastMap { it.span } }
+            val roundSize = qsRoundTileSize(classicStyle)
 
-                Element(it.tile.spec.toElementKey(), Modifier) {
-                    Tile(
-                        tile = it.tile,
-                        iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
-                        squishiness = { squishiness },
-                        tileHapticsViewModelFactoryProvider = tileHapticsViewModelFactoryProvider,
-                        coroutineScope = scope,
-                        bounceableInfo =
-                            bounceables.bounceableInfo(
-                                it,
-                                index = tileIndex,
-                                column = column,
-                                columns = columns,
-                                isFirstInRow = isFirstInColumn,
-                                isLastInRow = isLastInColumn,
-                            ),
-                        detailsViewModel = detailsViewModel,
-                        isVisible = listening,
-                        requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
-                        enableRevealEffect = enableRevealEffect,
-                    )
+            BoxWithConstraints(modifier) {
+                val fitted = spacing.fitRoundTiles(maxWidth, columns, roundSize, classicStyle)
+                // The large classic tiles and the controls end where the round tiles do
+                val controlInset =
+                    spacing.controlInset(maxWidth, columns, roundSize, classicStyle)
+                SideEffect {
+                    matrixxPanel?.sideInset?.value = controlInset + spacing.sidePadding
+                }
+                VerticalSpannedGrid(
+                    columns = columns,
+                    columnSpacing = fitted.columns,
+                    rowSpacing = spacing.rows,
+                    spans = spans,
+                    keys = { index ->
+                        val cell = cells[index]
+                        cell.tile?.let { sizedTiles[it].tile.spec }
+                            ?: cell.block
+                            ?: (cell.row to cell.column)
+                    },
+                    modifier = Modifier.padding(horizontal = spacing.sidePadding),
+                ) { spanIndex, column, _, _ ->
+                    val cell = cells[spanIndex]
+                    if (cell.block != null) {
+                        MatrixxPanelBlock(
+                            cell.block,
+                            checkNotNull(matrixxPanel),
+                            hasTiles = cells.fastAny { it.row == cell.row && it.tile != null },
+                            columns = columns,
+                            spacing = fitted.columns,
+                            inset = controlInset,
+                        )
+                    }
+                    val tileIndex = cell.tile ?: return@VerticalSpannedGrid
+                    val it = sizedTiles[tileIndex]
+                    val previous = cells.getOrNull(spanIndex - 1)?.takeIf { it.row == cell.row }
+                    val next = cells.getOrNull(spanIndex + 1)?.takeIf { it.row == cell.row }
+
+                    Element(it.tile.spec.toElementKey(), Modifier) {
+                        Tile(
+                            tile = it.tile,
+                            iconOnly = iconTilesViewModel.isIconTile(it.tile.spec),
+                            squishiness = { squishiness },
+                            tileHapticsViewModelFactoryProvider = tileHapticsViewModelFactoryProvider,
+                            coroutineScope = scope,
+                            bounceableInfo =
+                                bounceables.bounceableInfo(
+                                    it,
+                                    index = tileIndex,
+                                    column = column,
+                                    // A tile does not push the blocks, they are like the side
+                                    columns =
+                                        if (next?.block != null) column + it.width else columns,
+                                    isFirstInRow = previous?.tile == null,
+                                    isLastInRow = next?.tile == null,
+                                ),
+                            modifier =
+                                Modifier.padding(horizontal = if (it.isIcon) 0.dp else controlInset),
+                            detailsViewModel = detailsViewModel,
+                            isVisible = listening,
+                            requestToggleTextFeedback = textFeedbackViewModel::requestShowFeedback,
+                            enableRevealEffect = enableRevealEffect,
+                        )
+                    }
                 }
             }
         }
@@ -246,11 +306,14 @@ constructor(
             }
         val scrollState = rememberScrollState()
         val coroutineScope = rememberCoroutineScope()
+        val context = LocalContext.current
         val dialogDelegate =
             rememberViewModel("InfiniteGridLayout.EditTileGrid") {
                 viewModel.resetDialogDelegateFactory.create {
                     // Clear the stack of snapshots on reset
                     snapshotViewModel.clearStack()
+
+                    MatrixxControlsLayout.save(context, null)
 
                     // Automatically scroll to the top on reset
                     coroutineScope.launch { scrollState.animateScrollTo(0) }
@@ -263,6 +326,8 @@ constructor(
         val largeTiles by viewModel.iconTilesViewModel.largeTilesState
 
         val currentTiles by rememberUpdatedState(tiles.filter { it.isCurrent })
+        val matrixxPanel = LocalMatrixxPanel.current
+        val currentLayout by rememberUpdatedState(matrixxPanel?.layout)
         val listState =
             remember(columns, largeTilesSpan) {
                 EditTileListState(
@@ -270,6 +335,7 @@ constructor(
                     largeTiles,
                     columns = columns,
                     largeTilesSpan = largeTilesSpan,
+                    initialBlocks = { matrixxPanel?.blocks(it, columns).orEmpty() },
                 )
             }
         LaunchedEffect(currentTiles, largeTiles) { listState.updateTiles(currentTiles, largeTiles) }
@@ -285,7 +351,11 @@ constructor(
         ) { action ->
             // Opening the dialog doesn't require a snapshot
             if (action != EditAction.ResetGrid) {
-                snapshotViewModel.takeSnapshot(currentTiles.map { it.tileSpec }, largeTiles)
+                snapshotViewModel.takeSnapshot(
+                    currentTiles.map { it.tileSpec },
+                    largeTiles,
+                    controls = currentLayout?.serialize(),
+                )
             }
 
             when (action) {
@@ -306,6 +376,9 @@ constructor(
                 }
                 is EditAction.SetTiles -> {
                     onSetTiles(action.tileSpecs)
+                }
+                is SetMatrixxControls -> {
+                    MatrixxControlsLayout.save(context, action.layout)
                 }
             }
         }

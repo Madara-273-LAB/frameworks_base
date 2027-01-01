@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import com.android.systemui.qs.panels.shared.model.SizedTile
 import com.android.systemui.qs.panels.shared.model.SizedTileImpl
 import com.android.systemui.qs.panels.ui.compose.selection.PlacementEvent
+import com.android.systemui.qs.panels.ui.model.BlockGridCell
 import com.android.systemui.qs.panels.ui.model.GridCell
 import com.android.systemui.qs.panels.ui.model.TileGridCell
 import com.android.systemui.qs.panels.ui.model.toGridCells
@@ -40,6 +41,7 @@ class EditTileListState(
     initialLargeTiles: Set<TileSpec>,
     val columns: Int,
     val largeTilesSpan: Int,
+    initialBlocks: (widths: List<Int>) -> List<MatrixxBlock> = { emptyList() },
 ) : DragAndDropState {
     override var draggedCell by mutableStateOf<SizedTile<EditTileViewModel>?>(null)
         private set
@@ -58,6 +60,9 @@ class EditTileListState(
     override val dragInProgress: Boolean
         get() = draggedCell != null
 
+    /** The blocks that stand between tiles of these widths. */
+    private var blocks = initialBlocks
+
     private val _tiles: SnapshotStateList<GridCell> =
         initialTiles.toGridCells(initialLargeTiles).toMutableStateList()
     val tiles: List<GridCell> = _tiles
@@ -68,7 +73,7 @@ class EditTileListState(
     /** Update the grid with this new list of tiles and new set of large tileSpecs. */
     fun updateTiles(tiles: List<EditTileViewModel>, largeTiles: Set<TileSpec>) {
         largeTilesSpecs = largeTiles
-        tiles.toGridCells(largeTiles).let {
+        tiles.toGridCells(largeTiles).withKeysOf(_tiles.toList()).let {
             _tiles.apply {
                 clear()
                 addAll(it)
@@ -76,8 +81,18 @@ class EditTileListState(
         }
     }
 
+    /** Update the grid with the [blocks] between tiles of these widths, the tiles flow around. */
+    fun updateBlocks(blocks: (widths: List<Int>) -> List<MatrixxBlock>) {
+        this.blocks = blocks
+        regenerateGrid()
+    }
+
     fun tileSpecs(): List<TileSpec> {
         return _tiles.filterIsInstance<TileGridCell>().map { it.tile.tileSpec }
+    }
+
+    fun tileWidths(): List<Int> {
+        return _tiles.filterIsInstance<TileGridCell>().map { it.width }
     }
 
     private fun indexOf(tileSpec: TileSpec): Int {
@@ -93,7 +108,7 @@ class EditTileListState(
             if (cell.isIcon == toIcon) return
 
             _tiles[fromIndex] = cell.copy(width = if (toIcon) 1 else largeTilesSpan)
-            regenerateGrid(fromIndex)
+            regenerateGrid(fromIndex, tileSpec)
         }
     }
 
@@ -110,11 +125,13 @@ class EditTileListState(
         val draggedTile = draggedCell ?: return
 
         val fromIndex = indexOf(draggedTile.tile.tileSpec)
-        if (fromIndex == target) {
+        // The blocks stay where they are
+        if (fromIndex == target || _tiles.getOrNull(target) is BlockGridCell) {
             return
         }
 
         val insertionIndex = if (insertAfter) target + 1 else target
+        val oldCells = _tiles.toList()
         if (fromIndex != INVALID_INDEX) {
             val cell = _tiles.removeAt(fromIndex)
             regenerateGrid()
@@ -125,7 +142,7 @@ class EditTileListState(
             _tiles.add(insertionIndex.coerceIn(0, _tiles.size), TileGridCell(draggedTile, 0, 0))
         }
 
-        regenerateGrid()
+        regenerateGrid(oldCells = oldCells)
     }
 
     override fun onMoved(offset: Offset) {
@@ -194,29 +211,57 @@ class EditTileListState(
         return map {
                 SizedTileImpl(it, if (largeTiles.contains(it.tileSpec)) largeTilesSpan else 1)
             }
-            .toGridCells(columns)
+            .aroundBlocks()
+    }
+
+    private fun List<SizedTile<EditTileViewModel>>.aroundBlocks(): List<GridCell> =
+        toGridCells(columns, blocks(map { it.width }))
+
+    /** The tiles that stay in their row are the same items as in the [old] grid, like [resized]. */
+    private fun List<GridCell>.withKeysOf(
+        old: List<GridCell>,
+        resized: TileSpec? = null,
+    ): List<GridCell> {
+        val oldTiles = old.filterIsInstance<TileGridCell>().associateBy { it.tile.tileSpec }
+        return map { cell ->
+            if (cell !is TileGridCell) return@map cell
+            val oldTile = oldTiles[cell.tile.tileSpec] ?: return@map cell
+            val isSameItem = oldTile.row == cell.row || cell.tile.tileSpec == resized
+            if (isSameItem) cell.copy(keyRow = oldTile.keyRow) else cell
+        }
     }
 
     /** Regenerate the list of [GridCell] with their new potential rows */
-    private fun regenerateGrid() {
-        _tiles.filterIsInstance<TileGridCell>().toGridCells(columns).let {
+    private fun regenerateGrid(
+        resized: TileSpec? = null,
+        oldCells: List<GridCell> = _tiles.toList(),
+    ) {
+        _tiles.filterIsInstance<TileGridCell>().aroundBlocks().withKeysOf(oldCells, resized).let {
+            if (it == _tiles.toList()) return
             _tiles.clear()
             _tiles.addAll(it)
         }
     }
 
     /**
-     * Regenerate the list of [GridCell] with their new potential rows from [fromIndex], leaving
-     * cells before that untouched.
+     * Regenerate the list of [GridCell] with their new potential rows from [fromIndex], where the
+     * [resized] tile is, leaving cells before that untouched.
      */
-    private fun regenerateGrid(fromIndex: Int) {
+    private fun regenerateGrid(fromIndex: Int, resized: TileSpec) {
+        // A block in the rows before it can also get another place
+        if (_tiles.any { it is BlockGridCell }) return regenerateGrid(resized)
+
         val fromRow = _tiles[fromIndex].row
         val (pre, post) = _tiles.partition { it.row < fromRow }
-        post.filterIsInstance<TileGridCell>().toGridCells(columns, startingRow = fromRow).let {
-            _tiles.clear()
-            _tiles.addAll(pre)
-            _tiles.addAll(it)
-        }
+        post
+            .filterIsInstance<TileGridCell>()
+            .toGridCells(columns, startingRow = fromRow)
+            .withKeysOf(post, resized)
+            .let {
+                _tiles.clear()
+                _tiles.addAll(pre)
+                _tiles.addAll(it)
+            }
     }
 
     companion object {

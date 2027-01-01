@@ -161,6 +161,7 @@ import com.android.systemui.qs.composefragment.ui.toEditMode
 import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel
 import com.android.systemui.qs.flags.QSComposeFragment
 import com.android.systemui.qs.footer.ui.compose.FooterActions
+import com.android.systemui.qs.panels.domain.interactor.QSPaginatedRowsInteractor
 import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTableLog
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.IosControlPanel
@@ -168,12 +169,15 @@ import com.android.systemui.qs.panels.ui.compose.LocalMatrixxPanel
 import com.android.systemui.qs.panels.ui.compose.LocalQsMediaArtwork
 import com.android.systemui.qs.panels.ui.compose.MATRIXX_MEDIA_STYLE_TILE
 import com.android.systemui.qs.panels.ui.compose.MatrixxBottomBrightness
+import com.android.systemui.qs.panels.ui.compose.MatrixxControlsLayout
 import com.android.systemui.qs.panels.ui.compose.MatrixxPanel
 import com.android.systemui.qs.panels.ui.compose.QsMediaArtwork
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.hasStockPlayer
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSecureSetting
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSetting
+import com.android.systemui.qs.panels.ui.compose.isPlayerBelowAll
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
@@ -225,6 +229,7 @@ constructor(
     @ShadeDisplayAware private val configurationController: ConfigurationController,
     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
     private val audioVolumeInteractor: AudioVolumeInteractor,
+    private val qsRowsInteractor: QSPaginatedRowsInteractor,
     private val mediaOutputDialogManager: MediaOutputDialogManager,
     mediaDataManager: MediaDataManager,
     imageLoader: ImageLoader,
@@ -985,11 +990,22 @@ constructor(
                                     )
                         ) {
                             if (matrixxPanel != null) {
-                                CompositionLocalProvider(LocalMatrixxPanel provides matrixxPanel) {
+                                val hasPlayer =
+                                    matrixxPanel.hasStockPlayer && viewModel.qsMediaVisible
+                                val panel =
+                                    matrixxPanel.copy(stockMedia = Media.takeIf { hasPlayer })
+                                CompositionLocalProvider(LocalMatrixxPanel provides panel) {
                                     Column(verticalArrangement = spacedBy(10.dp)) {
                                         TileGrid()
-                                        MatrixxBottomBrightness(matrixxPanel)
-                                        if (matrixxPanel.useStockMedia) Media()
+                                        val side =
+                                            Modifier.padding(
+                                                horizontal = matrixxPanel.sideInset.value
+                                            )
+                                        MatrixxBottomBrightness(matrixxPanel, side)
+                                        // Here it is as wide as the buttons below it
+                                        if (hasPlayer && matrixxPanel.isPlayerBelowAll) {
+                                            Media()
+                                        }
                                     }
                                 }
                             } else {
@@ -1092,6 +1108,16 @@ constructor(
                 user.identifier,
             )
         }
+        val layout = rememberObservedSetting(
+            MatrixxControlsLayout.SETTING, MatrixxControlsLayout(),
+        ) {
+            MatrixxControlsLayout.parse(
+                Settings.System.getStringForUser(
+                    it.contentResolver, MatrixxControlsLayout.SETTING, user.identifier,
+                )
+            )
+        }
+        val sideInset = remember { mutableStateOf(0.dp) }
         return MatrixxPanel(
             brightness = brightness,
             audio = audioVolumeInteractor,
@@ -1101,6 +1127,9 @@ constructor(
             useStockMedia = useStockMedia,
             compactMedia = compactMedia,
             mediaStyle = mediaStyle,
+            layout = layout,
+            sideInset = sideInset,
+            tileRows = qsRowsInteractor.rows.collectAsStateWithLifecycle().value,
             isMediaVisible = viewModel.isQsFullyExpanded &&
                 viewModel.isQsVisibleAndAnyShadeExpanded && !viewModel.isEditing,
         )

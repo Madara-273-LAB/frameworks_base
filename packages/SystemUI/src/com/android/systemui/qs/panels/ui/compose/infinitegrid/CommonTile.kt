@@ -30,8 +30,11 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -245,16 +248,17 @@ internal fun ClassicTileLabel(label: String) {
     )
 }
 
-internal val ClassicLargeTileGap = 10.dp
+internal val ClassicLargeTileGap = 8.dp
+internal val ClassicLargeTileEndPadding = 8.dp
 
 @Composable
 internal fun classicTileIconBoxSize(labelHide: Boolean): Dp =
     rememberClassicTileIconSize() - (if (labelHide) 0.dp else 8.dp)
 
-/** Leaves a margin around the icon when the tile is only as high as the icon. */
+/** A wide tile is as high as the round ones, so its icon is smaller to leave a margin around it. */
 @Composable
 internal fun classicLargeTileIconBoxSize(labelHide: Boolean): Dp =
-    rememberClassicTileIconSize() - (if (labelHide) 16.dp else 8.dp)
+    classicTileIconBoxSize(labelHide) - TileStartPadding * 2
 
 /** Wide tiles of the classic style have the same tone as the tiles of the card style. */
 @Composable
@@ -275,11 +279,17 @@ private fun classicLargeTileIconColors(colors: TileColors, tileColor: Color): Ti
     return colors.copy(background = background)
 }
 
-/** A wide tile of the classic style: the icon keeps its shape and the labels are next to it. */
+/**
+ * A wide tile of the classic style. Like a round one it has its name below, so there is only the
+ * state next to the icon. The name moves there when the names below the tiles are hidden.
+ *
+ * @param interactionSource where the presses come from, they show on the surface of the tile only
+ */
 @Composable
 internal fun ClassicLargeTileContent(
     label: String,
     secondaryLabel: String?,
+    statusLabel: String,
     iconProvider: Context.() -> Icon,
     iconShapeKey: String,
     colors: TileColors,
@@ -288,57 +298,81 @@ internal fun ClassicLargeTileContent(
     accessibilityUiState: AccessibilityUiState,
     toggleClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
+    interactionSource: InteractionSource,
     modifier: Modifier = Modifier,
 ) {
     val iconBoxSize = classicLargeTileIconBoxSize(labelHide)
     val onSurface = MaterialTheme.colorScheme.onSurface
     val largeColor = classicLargeTileColor()
     val iconColors = classicLargeTileIconColors(colors, largeColor)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ClassicLargeTileGap),
-        modifier = modifier
-            .drawBehind { drawRect(largeColor) }
-            .padding(start = TileStartPadding, end = TileEndPadding),
-    ) {
-        Box(
+    val shape = RoundedCornerShape(CommonTileDefaults.InactiveCornerRadius)
+    val sideLabel = if (labelHide) label else statusLabel
+    Column(verticalArrangement = Arrangement.Center, modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            // The icon is in the middle when there is nothing to tell next to it
+            horizontalArrangement =
+                Arrangement.spacedBy(ClassicLargeTileGap, Alignment.CenterHorizontally),
             modifier = Modifier
-                .size(iconBoxSize)
-                .tileIconShape(iconShapeKey, iconColors)
-                .thenIf(toggleClick != null) {
-                    Modifier
-                        .combinedClickable(
-                            onClick = toggleClick!!,
-                            onLongClick = onLongClick,
-                            hapticFeedbackEnabled = !Flags.msdlFeedback(),
-                        )
-                        .semantics {
-                            contentDescription = accessibilityUiState.contentDescription
-                            stateDescription = accessibilityUiState.stateDescription
-                            accessibilityUiState.toggleableState?.let { toggleableState = it }
-                            role = Role.Switch
-                        }
-                        .sysuiResTag(TEST_TAG_TOGGLE)
-                },
+                .fillMaxWidth()
+                .height(classicTileIconBoxSize(labelHide))
+                .clip(shape)
+                .qsTileBorder(surface = largeColor, content = colors.outline, shape = shape)
+                .indication(interactionSource, LocalIndication.current)
+                .drawBehind { drawRect(largeColor) }
+                .padding(start = TileStartPadding, end = ClassicLargeTileEndPadding),
         ) {
-            SmallTileContent(
-                iconProvider = iconProvider,
-                color = tileIconShapeContentColor(iconShapeKey, iconColors),
-                size = { iconBoxSize * 0.5f },
-                modifier = Modifier.align(Alignment.Center),
-            )
+            Box(
+                modifier = Modifier
+                    .size(iconBoxSize)
+                    .tileIconShape(iconShapeKey, iconColors)
+                    .thenIf(toggleClick != null) {
+                        Modifier
+                            .combinedClickable(
+                                onClick = toggleClick!!,
+                                onLongClick = onLongClick,
+                                hapticFeedbackEnabled = !Flags.msdlFeedback(),
+                            )
+                            .semantics {
+                                contentDescription = accessibilityUiState.contentDescription
+                                stateDescription = accessibilityUiState.stateDescription
+                                accessibilityUiState.toggleableState?.let { toggleableState = it }
+                                role = Role.Switch
+                            }
+                            .sysuiResTag(TEST_TAG_TOGGLE)
+                    },
+            ) {
+                SmallTileContent(
+                    iconProvider = iconProvider,
+                    color = tileIconShapeContentColor(iconShapeKey, iconColors),
+                    size = { iconBoxSize * 0.5f },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+            if (sideLabel.isNotEmpty()) {
+                LargeTileLabels(
+                    label = sideLabel,
+                    secondaryLabel = secondaryLabel.takeIf { labelHide },
+                    colors = colors.copy(
+                        label = onSurface,
+                        secondaryLabel = onSurface.copy(alpha = 0.7f),
+                    ),
+                    accessibilityUiState = accessibilityUiState,
+                    isVisible = isVisible,
+                    modifier = Modifier
+                        .weight(1f)
+                        .thenIf(
+                            !labelHide && sideLabel in accessibilityUiState.stateDescription
+                        ) {
+                            Modifier.clearAndSetSemantics {}
+                        },
+                )
+            }
         }
-        LargeTileLabels(
-            label = label,
-            secondaryLabel = secondaryLabel,
-            colors = colors.copy(
-                label = onSurface,
-                secondaryLabel = onSurface.copy(alpha = 0.7f),
-            ),
-            accessibilityUiState = accessibilityUiState,
-            isVisible = isVisible,
-            modifier = Modifier.weight(1f),
-        )
+
+        if (!labelHide) {
+            ClassicTileLabel(label)
+        }
     }
 }
 

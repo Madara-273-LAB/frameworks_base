@@ -18,6 +18,7 @@ package com.android.systemui.qs.panels.ui.compose
 
 import android.provider.Settings
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -35,7 +36,11 @@ import com.android.systemui.grid.ui.compose.VerticalSpannedGrid
 import com.android.systemui.qs.composefragment.ui.GridAnchor
 import com.android.systemui.qs.flags.QSMaterialExpressiveTiles
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CommonTileDefaults
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.QsGridSpacing
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.controlInset
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.Tile
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.fitRoundTiles
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsRoundTileSize
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberClassicTileRowSpacing
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
@@ -92,44 +97,56 @@ fun ContentScope.QuickQuickSettings(
                 )
             }
         } else {
-            VerticalSpannedGrid(
-                columns = columns,
-                columnSpacing = if (useModifiedSpacing) {
+            val spacing = QsGridSpacing(
+                columns = if (useModifiedSpacing) {
                     CommonTileDefaults.TileColumnSpacing
                 } else {
                     dimensionResource(R.dimen.qs_tile_margin_horizontal)
                 },
-                rowSpacing = if (useModifiedSpacing) {
-                    CommonTileDefaults.TileRowSpacing
-                } else {
-                    classicRowSpacing
-                },
-                spans = spans,
-                modifier = Modifier.sysuiResTag("qqs_tile_layout")
-                    .then(if (useModifiedSpacing) Modifier.padding(horizontal = 10.dp) else Modifier),
-                keys = { sizedTiles[it].tile.spec },
-            ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
-                val it = sizedTiles[spanIndex]
-                Element(it.tile.spec.toElementKey(), Modifier) {
-                    Tile(
-                        tile = it.tile,
-                        iconOnly = it.isIcon,
-                        squishiness = { squishiness },
-                        coroutineScope = scope,
-                        bounceableInfo =
-                            bounceables.bounceableInfo(
-                                it,
-                                index = spanIndex,
-                                column = column,
-                                columns = columns,
-                                isFirstInRow = isFirstInColumn,
-                                isLastInRow = isLastInColumn,
-                            ),
-                        tileHapticsViewModelFactoryProvider =
-                            viewModel.tileHapticsViewModelFactoryProvider,
-                        detailsViewModel = null,
-                        isVisible = listening,
-                    )
+                rows = classicRowSpacing,
+                sidePadding = if (useModifiedSpacing) 10.dp else 0.dp,
+            )
+            val roundSize = qsRoundTileSize(classicStyle)
+            BoxWithConstraints {
+                val largeInset = spacing.controlInset(maxWidth, columns, roundSize, classicStyle)
+                VerticalSpannedGrid(
+                    columns = columns,
+                    columnSpacing =
+                        spacing.fitRoundTiles(maxWidth, columns, roundSize, classicStyle).columns,
+                    rowSpacing = if (useModifiedSpacing) {
+                        CommonTileDefaults.TileRowSpacing
+                    } else {
+                        classicRowSpacing
+                    },
+                    spans = spans,
+                    modifier = Modifier.sysuiResTag("qqs_tile_layout")
+                        .then(if (useModifiedSpacing) Modifier.padding(horizontal = 10.dp) else Modifier),
+                    keys = { sizedTiles[it].tile.spec },
+                ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
+                    val it = sizedTiles[spanIndex]
+                    Element(it.tile.spec.toElementKey(), Modifier) {
+                        Tile(
+                            tile = it.tile,
+                            iconOnly = it.isIcon,
+                            squishiness = { squishiness },
+                            coroutineScope = scope,
+                            bounceableInfo =
+                                bounceables.bounceableInfo(
+                                    it,
+                                    index = spanIndex,
+                                    column = column,
+                                    columns = columns,
+                                    isFirstInRow = isFirstInColumn,
+                                    isLastInRow = isLastInColumn,
+                                ),
+                            tileHapticsViewModelFactoryProvider =
+                                viewModel.tileHapticsViewModelFactoryProvider,
+                            modifier =
+                                Modifier.padding(horizontal = if (it.isIcon) 0.dp else largeInset),
+                            detailsViewModel = null,
+                            isVisible = listening,
+                        )
+                    }
                 }
             }
         }

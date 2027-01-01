@@ -45,6 +45,7 @@ data class UnloadedEditTileViewModel(
     val isDualTarget: Boolean,
     val availableEditActions: Set<AvailableEditActions>,
     val category: TileCategory,
+    val statusLabel: String = "",
 ) {
     fun load(context: Context): EditTileViewModel {
         val loadedLabel = label.toAnnotatedString(context) ?: AnnotatedString(tileSpec.spec)
@@ -69,6 +70,7 @@ data class UnloadedEditTileViewModel(
             isDualTarget = isDualTarget,
             availableEditActions = availableEditActions,
             category = category,
+            statusLabel = statusLabel,
         )
     }
 }
@@ -90,6 +92,7 @@ data class UnloadedEditTileViewModel(
  * @property availableEditActions A set of [AvailableEditActions] that can be performed on this tile
  *   in edit mode.
  * @property category The [TileCategory] the tile belongs to.
+ * @property statusLabel What a current tile tells besides its name, see [TileUiState.statusLabel].
  */
 @Immutable
 data class EditTileViewModel(
@@ -103,6 +106,7 @@ data class EditTileViewModel(
     val isDualTarget: Boolean,
     val availableEditActions: Set<AvailableEditActions>,
     override val category: TileCategory,
+    val statusLabel: String = "",
 ) : CategoryAndName {
     override val name
         get() = label.text

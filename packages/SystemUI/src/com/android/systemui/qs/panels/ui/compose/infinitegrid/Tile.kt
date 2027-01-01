@@ -31,6 +31,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -385,9 +386,13 @@ fun ContentScope.Tile(
                             tile.toggleClick()
                         }
                         .takeIf { isDualTarget && isClickable }
+                val contentInteractionSource = remember { MutableInteractionSource() }
+                val pressSource =
+                    if (bounceContainer) interactionSource else contentInteractionSource
                 ClassicLargeTileContent(
                     label = uiState.label,
                     secondaryLabel = uiState.secondaryLabel,
+                    statusLabel = uiState.statusLabel,
                     iconProvider = { getTileIcon(icon = icon) },
                     iconShapeKey = iconShapeKey,
                     colors = colors,
@@ -396,21 +401,17 @@ fun ContentScope.Tile(
                     accessibilityUiState = uiState.accessibilityUiState,
                     toggleClick = toggleClick,
                     onLongClick = longClick,
+                    interactionSource = pressSource,
                     modifier =
                         Modifier.fillMaxSize()
-                            .clip(RoundedCornerShape(CommonTileDefaults.InactiveCornerRadius))
-                            .qsTileBorder(
-                                surface = CustomColorScheme.current.qsTileColor,
-                                content = colors.outline,
-                                shape = RoundedCornerShape(CommonTileDefaults.InactiveCornerRadius),
-                            )
                             .tileCombinedClickable(
                                 onClick = { click?.invoke() ?: Unit },
                                 onLongClick = longClick,
                                 accessibilityUiState = uiState.accessibilityUiState,
                                 iconOnly = false,
                                 isDualTarget = isDualTarget,
-                                interactionSource = interactionSource.takeIf { bounceContainer },
+                                interactionSource = pressSource,
+                                indication = null,
                             )
                             .tileTestTag(iconOnly = false),
                 )
@@ -694,6 +695,7 @@ fun Modifier.tileCombinedClickable(
     interactionSource: MutableInteractionSource?,
     iconOnly: Boolean,
     isDualTarget: Boolean,
+    indication: Indication? = LocalIndication.current,
 ): Modifier {
     val longPressLabel =
         if (iconOnly && isDualTarget) longPressLabelMoreDetails() else longPressLabelSettings()
@@ -704,6 +706,7 @@ fun Modifier.tileCombinedClickable(
             onLongClickLabel = longPressLabel,
             hapticFeedbackEnabled = false,
             interactionSource = interactionSource,
+            indication = indication,
         )
         .semantics {
             val accessibilityRole =

@@ -20,6 +20,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.runtime.Immutable
 import com.android.systemui.qs.panels.shared.model.SizedTile
 import com.android.systemui.qs.panels.shared.model.splitInRowsSequence
+import com.android.systemui.qs.panels.ui.compose.MatrixxBlock
+import com.android.systemui.qs.panels.ui.compose.MatrixxControl
+import com.android.systemui.qs.panels.ui.compose.matrixxGrid
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.shared.model.CategoryAndName
 
@@ -32,6 +35,9 @@ sealed interface GridCell {
 /**
  * Represents a [EditTileViewModel] from a grid associated with a tile format and the row and column
  * it's positioned at
+ *
+ * @property keyRow the row that the [key] has. In another row a tile is another item, which fades in
+ *   there. Only a tile that is resized stays the same item, its new size would be lost otherwise.
  */
 @Immutable
 data class TileGridCell(
@@ -40,8 +46,9 @@ data class TileGridCell(
     override val width: Int,
     override val span: GridItemSpan = GridItemSpan(width),
     val column: Int,
+    val keyRow: Int = row,
 ) : GridCell, SizedTile<EditTileViewModel>, CategoryAndName by tile {
-    val key: String = "${tile.tileSpec.spec}-$row"
+    val key: String = "${tile.tileSpec.spec}-$keyRow"
 
     constructor(
         sizedTile: SizedTile<EditTileViewModel>,
@@ -56,6 +63,17 @@ data class SpacerGridCell(
     override val row: Int,
     override val span: GridItemSpan = GridItemSpan(1),
 ) : GridCell
+
+/** Represents a block of the Matrixx panel, the tiles flow around it */
+@Immutable
+data class BlockGridCell(
+    val control: MatrixxControl,
+    override val row: Int,
+    val width: Int,
+    override val span: GridItemSpan = GridItemSpan(width),
+) : GridCell {
+    val key: String = "matrixx-${control.key}"
+}
 
 /**
  * Generates a list of [GridCell] from a list of [SizedTile]
@@ -87,4 +105,19 @@ fun List<SizedTile<EditTileViewModel>>.toGridCells(
             }
         }
         .toList()
+}
+
+/** Generates a list of [GridCell] from a list of [SizedTile] that flow around the [blocks] */
+fun List<SizedTile<EditTileViewModel>>.toGridCells(
+    columns: Int,
+    blocks: List<MatrixxBlock>,
+): List<GridCell> {
+    if (blocks.isEmpty()) return toGridCells(columns)
+    return matrixxGrid(map { it.width }, blocks, columns).map { cell ->
+        when {
+            cell.tile != null -> TileGridCell(this[cell.tile], cell.row, cell.column)
+            cell.block != null -> BlockGridCell(cell.block, cell.row, cell.span)
+            else -> SpacerGridCell(cell.row)
+        }
+    }
 }

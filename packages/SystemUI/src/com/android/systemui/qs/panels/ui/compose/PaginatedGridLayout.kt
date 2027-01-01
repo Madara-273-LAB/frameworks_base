@@ -80,13 +80,15 @@ constructor(
             }
 
         val rows = viewModel.rows
+        val matrixxPanel = LocalMatrixxPanel.current
         val pages =
-            remember(tiles, rows, *delegateGridViewModel.pageKeys) {
-                delegateGridViewModel.splitIntoPages(tiles, rows)
+            remember(tiles, rows, matrixxPanel, *delegateGridViewModel.pageKeys) {
+                delegateGridViewModel.splitIntoPages(
+                    tiles, rows, matrixxPanel?.let { it::firstPageSize },
+                )
             }
 
         val pagerState = rememberPagerState(0) { pages.size }
-        val matrixxPanel = LocalMatrixxPanel.current
 
         LaunchedEffect(listening, pagerState) {
             snapshotFlow { listening() }
@@ -107,9 +109,6 @@ constructor(
         }
 
         Column(modifier) {
-            if (pages.isEmpty() && matrixxPanel != null) {
-                MatrixxMediaRow(matrixxPanel)
-            }
             val contentPaddingValue =
                 if (pages.size > 1) {
                     InterPageSpacing
@@ -144,7 +143,10 @@ constructor(
             ) {
                 val page = pages[it]
 
-                CompositionLocalProvider(LocalMatrixxPanel provides matrixxPanel.takeIf { _ -> it == 0 }) {
+                val pagePanel =
+                    matrixxPanel?.takeIf { _ -> it == 0 }?.copy(hasMorePages = pages.size > 1)
+
+                CompositionLocalProvider(LocalMatrixxPanel provides pagePanel) {
                     with(delegateGridLayout) {
                         TileGrid(
                             tiles = page,

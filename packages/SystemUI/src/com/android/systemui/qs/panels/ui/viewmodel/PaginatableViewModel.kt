@@ -24,7 +24,17 @@ interface PaginatableViewModel {
     /** Keys to use to invalidate the pages, other than the tiles and rows. */
     val pageKeys: Array<Any>
 
-    fun splitIntoPages(tiles: List<TileViewModel>, rows: Int): List<List<TileViewModel>>
+    /**
+     * Splits the [tiles] into pages with this many [rows].
+     *
+     * @param firstPageSize how many tiles with these widths are on the first page, which also has
+     *   something else. It exists even without tiles.
+     */
+    fun splitIntoPages(
+        tiles: List<TileViewModel>,
+        rows: Int,
+        firstPageSize: ((widths: List<Int>, columns: Int) -> Int)? = null,
+    ): List<List<TileViewModel>>
 
     companion object {
         /**

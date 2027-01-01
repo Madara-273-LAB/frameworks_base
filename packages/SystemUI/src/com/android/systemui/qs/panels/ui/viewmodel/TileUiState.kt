@@ -33,6 +33,9 @@ import java.util.function.Supplier
 /**
  * Ui State for the tiles. It doesn't contain the icon to be able to invalidate the icon part
  * separately. For the icon, use [IconProvider].
+ *
+ * @property statusLabel what the tile tells besides its name: its secondary label or else whether
+ *   it is on. Empty for a tile that is only a button.
  */
 @Immutable
 data class TileUiState(
@@ -43,6 +46,7 @@ data class TileUiState(
     val handlesSecondaryClick: Boolean,
     val sideDrawable: Drawable?,
     val accessibilityUiState: AccessibilityUiState,
+    val statusLabel: String = "",
 ) {
     val isToggleable: Boolean
         get() = accessibilityUiState.toggleableState != null
@@ -96,6 +100,12 @@ fun QSTile.State.toUiState(resources: Resources): TileUiState {
         } else {
             null
         }
+    val statusLabel =
+        when {
+            !TextUtils.isEmpty(secondaryLabel) -> secondaryLabel
+            this is QSTile.BooleanState -> getStateText(resources)
+            else -> stateText
+        }
     return TileUiState(
         label = label?.toString() ?: "",
         secondaryLabel = secondaryLabel?.toString() ?: "",
@@ -112,6 +122,7 @@ fun QSTile.State.toUiState(resources: Resources): TileUiState {
                 .getString(R.string.accessibility_tile_disabled_by_policy_action_description)
                 .takeIf { disabledByPolicy },
         ),
+        statusLabel = statusLabel?.toString() ?: "",
     )
 }
 

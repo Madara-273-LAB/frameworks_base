@@ -120,6 +120,14 @@ constructor(
                                 .filter { it.tile.state.handlesSecondaryClick }
                                 .map { it.spec }
                                 .toSet()
+                        // A tile that was just added doesn't know its state yet
+                        val statusLabels =
+                            tiles
+                                .filterNot { it.tile.state.label.isNullOrEmpty() }
+                                .associate {
+                                    it.spec to
+                                        it.tile.state.toUiState(context.resources).statusLabel
+                                }
                         val canRemoveTiles = currentSpecs.size > minTilesInteractor.minNumberOfTiles
                         val allTiles = editTilesData.stockTiles + editTilesData.customTiles
                         val allTilesMap = allTiles.associateBy { it.tileSpec }
@@ -151,6 +159,7 @@ constructor(
                                     isDualTarget,
                                     availableActions,
                                     it.category,
+                                    statusLabels[it.tileSpec].orEmpty(),
                                 )
                             }
                     }

@@ -58,16 +58,23 @@ constructor(
                 iconTilesViewModel.largeTilesState.value,
             )
 
-    override fun splitIntoPages(tiles: List<TileViewModel>, rows: Int): List<List<TileViewModel>> {
+    override fun splitIntoPages(
+        tiles: List<TileViewModel>,
+        rows: Int,
+        firstPageSize: ((widths: List<Int>, columns: Int) -> Int)?,
+    ): List<List<TileViewModel>> {
         val largeTilesSpan = columnsWithMediaViewModel.largeSpan
         val largeTiles by iconTilesViewModel.largeTilesState
+        val columns = columnsWithMediaViewModel.columns
+        val sizedTiles =
+            tiles.map { SizedTileImpl(it, if (largeTiles.contains(it.spec)) largeTilesSpan else 1) }
 
-        return splitInRows(
-                tiles.map { SizedTileImpl(it, if (largeTiles.contains(it.spec)) largeTilesSpan else 1) },
-                columnsWithMediaViewModel.columns,
-            )
-            .chunked(rows)
-            .map { it.flatten().map { it.tile } }
+        val onFirstPage = firstPageSize?.invoke(sizedTiles.map { it.width }, columns)
+        val pages =
+            splitInRows(sizedTiles.drop(onFirstPage ?: 0), columns).chunked(rows).map {
+                it.flatten().map { it.tile }
+            }
+        return if (onFirstPage == null) pages else listOf(tiles.take(onFirstPage)) + pages
     }
 
     private fun widthOf(spec: TileSpec): Int {

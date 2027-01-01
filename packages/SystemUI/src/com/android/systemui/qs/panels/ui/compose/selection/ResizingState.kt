@@ -92,7 +92,7 @@ class ResizingState(tileSpec: TileSpec, startsAsIcon: Boolean) {
         updateAnchors(min.toFloat(), max.toFloat())
     }
 
-    private fun updateAnchors(min: Float, max: Float) {
+    fun updateAnchors(min: Float, max: Float) {
         anchoredDraggableState.updateAnchors(
             DraggableAnchors {
                 QSDragAnchor.Icon at min

@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
@@ -95,6 +97,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** How far the surface of a tile is from both sides, the top and the bottom of its cell, in px. */
+@Immutable
+data class TileInsets(val side: Float, val top: Float, val bottom: Float) {
+    companion object {
+        val None = TileInsets(0f, 0f, 0f)
+    }
+}
+
 /**
  * Draws a tile decoration and handles click and drag events for them.
  *
@@ -107,6 +117,10 @@ import kotlin.math.sin
  * @param tileState the state for the tile decoration
  * @param resizingState the [ResizingState] for the tile
  * @param onClick the callback when the tile decoration is clicked
+ * @param insets how far the surface of the tile is from the edges of its cell, the border and the
+ *   handle follow it
+ * @param isResizable whether a selected tile has the handle
+ * @param cornerRadius the corners of the border, those of the tiles if it is not specified
  */
 @Composable
 fun InteractiveTileContainer(
@@ -117,9 +131,12 @@ fun InteractiveTileContainer(
     contentDescription: String? = null,
     iconOnly: Boolean,
     borderScale: () -> Float = { 1f },
+    insets: () -> TileInsets = { TileInsets.None },
+    isResizable: Boolean = true,
+    cornerRadius: Dp = Dp.Unspecified,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    val transition: Transition<Decoration> = updateTransition(tileState.decoration())
+    val transition: Transition<Decoration> = updateTransition(tileState.decoration(isResizable))
     val decorationColor by transition.animateColor()
     val decorationAngle by transition.animateAngle()
     val decorationSize by transition.animateSize { it.size }
@@ -128,7 +145,7 @@ fun InteractiveTileContainer(
     val badgeIconAlpha by transition.animateFloat { it.iconAlpha }
     val selectionBorderAlpha by transition.animateFloat { it.borderAlpha }
     val isIdle = transition.currentState == transition.targetState
-    val isDraggable = tileState == Selected
+    val isDraggable = tileState == Selected && isResizable
 
     Box(
         modifier.resizable(tileState == Selected, resizingState).selectionBorder(
@@ -136,6 +153,8 @@ fun InteractiveTileContainer(
             SelectedBorderWidth,
             iconOnly,
             borderScale,
+            insets,
+            cornerRadius,
         ) {
             selectionBorderAlpha * borderScale().coerceIn(0f, 1f)
         }
@@ -144,7 +163,11 @@ fun InteractiveTileContainer(
 
         MinimumInteractiveSizeComponent(
             angle = { decorationAngle },
-            offset = { decorationOffset },
+            offset = {
+                val tile = insets()
+                val toTile = Offset(-tile.side, (tile.top - tile.bottom) / 2f)
+                decorationOffset + toTile * selectionBorderAlpha
+            },
             excludeSystemGesture = isIdle && isDraggable,
         ) {
             Box(
@@ -174,8 +197,11 @@ fun InteractiveTileContainer(
                         state = resizingState.anchoredDraggableState,
                         orientation = Orientation.Horizontal,
                     )
-                    .clickable(enabled = tileState != None, onClick = onClick)
-                    .thenIf(tileState == Selected) {
+                    .clickable(
+                        enabled = isDraggable || (tileState != None && tileState != Selected),
+                        onClick = onClick,
+                    )
+                    .thenIf(isDraggable) {
                         Modifier.dragSpy(
                             onDragStart = resizingState::dragStarted,
                             onDragEnd = resizingState::dragEnded,
@@ -204,11 +230,14 @@ private fun Modifier.selectionBorder(
     selectionBorderWidth: Dp,
     iconOnly: Boolean,
     borderScale: () -> Float,
+    insets: () -> TileInsets,
+    cornerRadius: Dp,
     selectionAlpha: () -> Float = { 0f }
 ): Modifier {
     val shapeMode = rememberTileShapeMode()
     val borderRadiusPx = with(LocalDensity.current) {
-        when (shapeMode) {
+        if (cornerRadius.isSpecified) cornerRadius.toPx()
+        else when (shapeMode) {
             1 -> InactiveCornerRadius.toPx()
             2 -> ActiveTileCornerRadius.toPx()
             3 -> 0f
@@ -236,8 +265,13 @@ private fun Modifier.selectionBorder(
                 alpha = alpha,
             )
         } else {
-            val topLeft = Offset(borderWidthPx / 2f, borderWidthPx / 2f)
-            val sz = Size(this.size.width - borderWidthPx, this.size.height - borderWidthPx)
+            val tile = insets()
+            val topLeft = Offset(tile.side + borderWidthPx / 2f, tile.top + borderWidthPx / 2f)
+            val sz =
+                Size(
+                    this.size.width - tile.side * 2 - borderWidthPx,
+                    this.size.height - tile.top - tile.bottom - borderWidthPx,
+                )
 
             drawRoundRect(
                 brush = SolidColor(selectionColor),
@@ -260,6 +294,8 @@ private fun Modifier.selectionBorder(
  * @param contentDescription the content description for the icon
  * @param enabled Whether the badge should be visible and clickable
  * @param onClick the callback when the badge is clicked
+ * @param color the color of the badge
+ * @param iconColor the color of the icon on the badge
  */
 @Composable
 fun StaticTileBadge(
@@ -268,6 +304,8 @@ fun StaticTileBadge(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    iconColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
     val offset = with(LocalDensity.current) { Offset(BadgeXOffset.toPx(), BadgeYOffset.toPx()) }
     val alpha by animateFloatAsState(if (enabled) 1f else 0f)
@@ -282,14 +320,13 @@ fun StaticTileBadge(
                 .thenIf(enabled) { Modifier.clickable(onClick = onClick) }
         ) {
             val size = with(LocalDensity.current) { BadgeIconSize.toDp() }
-            val primaryColor = MaterialTheme.colorScheme.primary
             Icon(
                 icon,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = iconColor,
                 modifier =
                     Modifier.size(size).align(Alignment.Center).drawBehind {
-                        drawCircle(primaryColor, radius = BadgeSize.toPx() / 2)
+                        drawCircle(color, radius = BadgeSize.toPx() / 2)
                     },
             )
         }
@@ -447,6 +484,9 @@ private data object NoDecoration : Decoration {
 
 internal val SelectedTileBorderWidth = 2.dp
 
+/** How far the middle of the badge is from the end of a tile of this [height]. */
+internal fun tileBadgeInset(height: Dp): Dp = height / 2 * (1f - cos(BADGE_ANGLE_RAD)) - BadgeXOffset
+
 private object SelectionDefaults {
     val SelectedBorderWidth = SelectedTileBorderWidth
     val BadgeSize = 24.dp
@@ -460,10 +500,13 @@ private object SelectionDefaults {
 
     @Composable
     @ReadOnlyComposable
-    fun TileState.decoration(): Decoration {
+    fun TileState.decoration(isResizable: Boolean): Decoration {
         return when (this) {
             Removable -> removalBadge()
-            Selected -> resizingHandle()
+            Selected ->
+                resizingHandle().let {
+                    if (isResizable) it else it.copy(alpha = 0f, size = Size.Zero)
+                }
             None,
             Placeable,
             GreyedOut -> NoDecoration

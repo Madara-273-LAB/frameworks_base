@@ -361,7 +361,14 @@
     <string name="qs_matrixx_no_media">Нічого не грає</string>
     <string name="qs_matrixx_last_played">Остання пісня</string>
     <string name="qs_matrixx_resume">Продовжити</string>
-    <string name="qs_matrixx_open_player">Відкрити плеєр</string>
+    <string name="qs_matrixx_open_player">Відкрити</string>
+    <string name="qs_matrixx_player">Плеєр</string>
+    <string name="qs_matrixx_player_hint">З\'являється, коли щось грає</string>
+    <string name="qs_matrixx_controls">Плеєр і повзунки</string>
+    <string name="qs_matrixx_brightness">Яскравість</string>
+    <string name="qs_matrixx_volume">Гучність</string>
+    <string name="qs_matrixx_move_back">Пересунути назад</string>
+    <string name="qs_matrixx_move_forward">Пересунути вперед</string>
     <string name="accessibility_camera_in_use" msgid="1090160655874262911">"Використовується камера"</string>
     <string name="accessibility_microphone_in_use" msgid="1921058214238108340">"Використовується мікрофон"</string>
     <string name="accessibility_camera_and_microphone_in_use" msgid="1250516397875447442">"Використовуються камера й мікрофон"</string>

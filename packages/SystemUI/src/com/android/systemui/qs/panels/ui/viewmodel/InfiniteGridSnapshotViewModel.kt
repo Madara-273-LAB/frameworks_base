@@ -44,17 +44,21 @@ constructor(
 
     val canUndo by derivedStateOf { snapshots.isNotEmpty() }
 
-    /** Apply the most recent snapshot of current and large tiles. */
-    fun undo() {
-        snapshots.removeLastOrNull()?.let {
+    /**
+     * Apply the most recent snapshot of current and large tiles.
+     *
+     * @return the snapshot, the caller applies its [InfiniteGridSnapshot.controls]
+     */
+    fun undo(): InfiniteGridSnapshot? {
+        return snapshots.removeLastOrNull()?.also {
             currentTilesInteractor.setTiles(it.tiles)
             iconTilesInteractor.setLargeTiles(it.largeTiles)
         }
     }
 
-    /** Create a snapshot of the current tiles and large tiles and save it. */
-    fun takeSnapshot(tiles: List<TileSpec>, largeTiles: Set<TileSpec>) {
-        val snapshot = InfiniteGridSnapshot(tiles, largeTiles)
+    /** Create a snapshot of the current tiles, large tiles and [controls] and save it. */
+    fun takeSnapshot(tiles: List<TileSpec>, largeTiles: Set<TileSpec>, controls: String? = null) {
+        val snapshot = InfiniteGridSnapshot(tiles, largeTiles, controls)
         if (snapshot != snapshots.lastOrNull()) {
             snapshots.add(snapshot)
         }
@@ -73,7 +77,12 @@ constructor(
         fun create(): InfiniteGridSnapshotViewModel
     }
 
-    data class InfiniteGridSnapshot(val tiles: List<TileSpec>, val largeTiles: Set<TileSpec>)
+    data class InfiniteGridSnapshot(
+        val tiles: List<TileSpec>,
+        val largeTiles: Set<TileSpec>,
+        /** The saved layout of the blocks between the tiles. */
+        val controls: String? = null,
+    )
 
     private companion object {
         const val SNAPSHOTS_MAX_SIZE = 10
