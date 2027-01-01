@@ -172,6 +172,7 @@ import com.android.systemui.qs.panels.ui.compose.MatrixxPanel
 import com.android.systemui.qs.panels.ui.compose.QsMediaArtwork
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
 import com.android.systemui.qs.panels.ui.compose.TileGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSecureSetting
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberObservedSetting
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
@@ -1059,7 +1060,16 @@ constructor(
     @Composable
     private fun matrixxPanel(viewModel: QSFragmentComposeViewModel): MatrixxPanel? {
         val configuration = LocalConfiguration.current
-        if (!viewModel.isInSplitShade || viewModel.statusBarState != StatusBarState.SHADE ||
+        // The shade is never split on the lock screen, the panel there follows the setting itself
+        val onLockScreen = viewModel.statusBarState != StatusBarState.SHADE
+        val splitShade = rememberObservedSetting(Settings.System.QS_SPLIT_SHADE, true) {
+            Settings.System.getIntForUser(
+                it.contentResolver, Settings.System.QS_SPLIT_SHADE, 1, UserHandle.USER_CURRENT,
+            ) != 0
+        }
+        val mediaOnLockScreen =
+            rememberObservedSecureSetting(Settings.Secure.MEDIA_CONTROLS_LOCK_SCREEN, 1) != 0
+        if (!(if (onLockScreen) splitShade else viewModel.isInSplitShade) ||
             configuration.smallestScreenWidthDp >= 600 ||
             configuration.orientation != Configuration.ORIENTATION_PORTRAIT
         ) return null
@@ -1068,7 +1078,9 @@ constructor(
             viewModel.isBrightnessSliderVisible && settings.showSlider != 0
         }
         val user = UserHandle.of(ActivityManager.getCurrentUser())
-        val useStockMedia = rememberStockQsMediaEnabled(user)
+        // The stock player hides itself on the lock screen when it is not allowed there
+        val useStockMedia =
+            rememberStockQsMediaEnabled(user) || (onLockScreen && !mediaOnLockScreen)
         val compactMedia = rememberObservedSetting("qs_compact_media_player_mode", true) {
             Settings.System.getIntForUser(
                 it.contentResolver, "qs_compact_media_player_mode", 1, user.identifier,

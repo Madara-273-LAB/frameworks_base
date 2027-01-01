@@ -115,6 +115,30 @@ internal fun <T> rememberObservedSetting(key: String, default: T, read: (Context
 }
 
 @Composable
+internal fun rememberObservedSecureSetting(key: String, default: Int): Int {
+    val context = LocalContext.current
+    fun read() =
+        Settings.Secure.getIntForUser(
+            context.contentResolver, key, default, UserHandle.USER_CURRENT,
+        )
+    var value by remember(key) { mutableStateOf(read()) }
+
+    DisposableEffect(context, key) {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                context.mainExecutor.execute { value = read() }
+            }
+        }
+        context.contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(key), false, observer, UserHandle.USER_ALL,
+        )
+        value = read()
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    return value
+}
+
+@Composable
 internal fun <T> rememberObservedGlobalSetting(key: String, default: T, transform: (Int) -> T): T {
     val context = LocalContext.current
     var value by remember { mutableStateOf(default) }
