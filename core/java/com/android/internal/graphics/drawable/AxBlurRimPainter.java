@@ -18,6 +18,8 @@ import android.graphics.Region;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
 
+import com.android.internal.graphics.ColorUtils;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -34,7 +36,12 @@ public final class AxBlurRimPainter {
     private static final float DIRECTIONAL_LIGHT_Z = -0.05f;
     // Brightness of the soft glass from the side of the light to the opposite side.
     private static final float[] SOFT_STOPS = {0f, 0.4f, 0.7f, 1f};
-    private static final float[] SOFT_ALPHAS = {1f, 0.3f, 0.12f, 0.45f};
+    private static final float[] SOFT_ALPHAS = {0.3f, 0.12f, 0.04f, 0f};
+    // Nearly white at a low strength: a lighter tone of the glass itself, not a line.
+    private static final float SOFT_WHITENING = 0.85f;
+    // How far the light fades into the glass, for each part of the width of the rim.
+    private static final float SOFT_DEPTH = 7f;
+    private static final int SOFT_LAYERS = 8;
 
     private static final String DIRECTIONAL_GLASS_AGSL = ""
             + "uniform float4 uRect;\n"
@@ -163,9 +170,6 @@ public final class AxBlurRimPainter {
     private Path mCachedPath;
     private int mCachedPathGeneration = -1;
     private List<Mesh> mMeshes = Collections.emptyList();
-    private final RectF mInnerRect = new RectF();
-    private final float[] mOuterRadii = new float[8];
-    private final float[] mInnerRadii = new float[8];
     private LinearGradient mSoftShader;
 
     public AxBlurRimPainter() {
@@ -268,8 +272,7 @@ public final class AxBlurRimPainter {
             mCachedPathGeneration = pathGeneration;
         }
         if (mSoftShader != null) {
-            drawSoftGlass(canvas, style, density, originX, originY, radius, radii,
-                    clipPath != null, clampedAlpha, colorFilter);
+            drawSoftGlass(canvas, style, density, originX, originY, clampedAlpha, colorFilter);
             return;
         }
         if (mMeshes.isEmpty()) return;
@@ -323,9 +326,9 @@ public final class AxBlurRimPainter {
                 + Math.abs(mRect.height() * lightY)) * 0.5f;
         final int[] colors = new int[SOFT_ALPHAS.length];
         final float baseAlpha = Color.alpha(style.color) * style.strength;
+        final int tone = ColorUtils.blendARGB(style.color, Color.WHITE, SOFT_WHITENING);
         for (int i = 0; i < colors.length; i++) {
-            colors[i] = Color.argb(Math.round(baseAlpha * SOFT_ALPHAS[i]),
-                    Color.red(style.color), Color.green(style.color), Color.blue(style.color));
+            colors[i] = ColorUtils.setAlphaComponent(tone, Math.round(baseAlpha * SOFT_ALPHAS[i]));
         }
         return new LinearGradient(
                 mRect.centerX() + lightX * reach, mRect.centerY() + lightY * reach,
@@ -334,38 +337,32 @@ public final class AxBlurRimPainter {
     }
 
     private void drawSoftGlass(Canvas canvas, AxBlurCustomization.Rim style, float density,
-            float originX, float originY, float radius, @Nullable float[] radii,
-            boolean arbitraryOutline, int alpha, @Nullable ColorFilter colorFilter) {
-        final float edge = Math.min(Math.max(1f, style.edgeWidthDp * density),
-                Math.min(mRect.width(), mRect.height()) * 0.25f);
+            float originX, float originY, int alpha, @Nullable ColorFilter colorFilter) {
         if (style.edgeWidthDp <= 0f) return;
+        final float depth = Math.min(Math.max(1f, style.edgeWidthDp * SOFT_DEPTH * density),
+                Math.min(mRect.width(), mRect.height()) * 0.25f);
         mShaderPaint.setShader(mSoftShader);
         mShaderPaint.setColorFilter(colorFilter);
-        mShaderPaint.setAlpha(alpha);
+        mShaderPaint.setAlpha(Math.max(1, Math.round((float) alpha / SOFT_LAYERS)));
         mShaderPaint.setAntiAlias(true);
+        mShaderPaint.setDither(true);
+        mShaderPaint.setStyle(Paint.Style.STROKE);
         final int save = canvas.save();
         try {
             canvas.translate(originX, originY);
-            if (arbitraryOutline) {
-                canvas.clipPath(mOutline);
-                mShaderPaint.setStyle(Paint.Style.STROKE);
-                mShaderPaint.setStrokeWidth(edge * 2f);
+            canvas.clipPath(mOutline);
+            // Strokes of growing width add up at the edge and thin out towards the middle. That
+            // fades like a blur, without the cost of one on a surface that moves.
+            for (int i = 1; i <= SOFT_LAYERS; i++) {
+                final float part = (float) i / SOFT_LAYERS;
+                mShaderPaint.setStrokeWidth(2f * depth * part * part);
                 canvas.drawPath(mOutline, mShaderPaint);
-            } else {
-                final float maxRadius = Math.min(mRect.width(), mRect.height()) * 0.5f;
-                for (int i = 0; i < 8; i++) {
-                    mOuterRadii[i] = Math.min(radii != null ? radii[i] : radius, maxRadius);
-                    mInnerRadii[i] = Math.max(0f, mOuterRadii[i] - edge);
-                }
-                mInnerRect.set(mRect);
-                mInnerRect.inset(edge, edge);
-                canvas.drawDoubleRoundRect(mRect, mOuterRadii, mInnerRect, mInnerRadii,
-                        mShaderPaint);
             }
         } finally {
             canvas.restoreToCount(save);
             mShaderPaint.setStyle(Paint.Style.FILL);
             mShaderPaint.setAntiAlias(false);
+            mShaderPaint.setDither(false);
         }
     }
 

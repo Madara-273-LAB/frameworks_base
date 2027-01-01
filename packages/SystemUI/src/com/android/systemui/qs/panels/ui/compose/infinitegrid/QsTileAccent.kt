@@ -46,8 +46,9 @@ private const val MIN_CONTRAST = 4.5
 private const val MIN_BORDER_CONTRAST = 1.5
 private const val BORDER_ALPHA = 0.32f
 private const val RIM_LIGHTENING = 0.5f
+private const val SOFT_RIM_LIGHTENING = 0.85f
 private const val FILLED_RIM_LIGHTENING = 0.9f
-private const val FILLED_RIM_STRENGTH = 1.6f
+private const val FILLED_RIM_STRENGTH = 1f
 // Tiles are small, so their line is a touch thinner than on the large surfaces.
 private const val TILE_RIM_WIDTH = 0.9f
 private const val DEFAULT_RIM_STRENGTH = 0.6f
@@ -129,7 +130,10 @@ internal fun Modifier.qsTileBorder(surface: Color, content: Color, shape: Shape)
         val rimContrast =
             ColorUtils.calculateContrast(rimColor.copy(alpha = 1f).toArgb(), opaqueSurface.toArgb())
         val visible =
-            if (rimContrast < MIN_BORDER_CONTRAST) lerp(rimColor, Color.White, RIM_LIGHTENING)
+            if (rim.style == AxBlurCustomization.RIM_STYLE_SOFT_GLASS)
+                // Nearly white at a low strength: a lighter tone of the tile itself, not a line.
+                lerp(rimColor, Color.White, SOFT_RIM_LIGHTENING)
+            else if (rimContrast < MIN_BORDER_CONTRAST) lerp(rimColor, Color.White, RIM_LIGHTENING)
             else rimColor
         val faded = visible.copy(alpha = visible.alpha * content.alpha)
         return qsGlassRim(rim.withColor(faded.toArgb()), shape)
