@@ -69,6 +69,9 @@ import com.android.systemui.res.R
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 
+/** How far the tiles are from the sides of the background in the editor. */
+internal val QsEditorSidePadding = 10.dp
+
 internal data class QsGridSpacing(val columns: Dp, val rows: Dp, val sidePadding: Dp)
 
 /** The side of the round small tiles, or null if the small tiles fill their cells. */
@@ -79,6 +82,14 @@ internal fun qsRoundTileSize(classicStyle: Boolean): Dp? = when {
     !rememberAxTileStyle() && rememberTileShapeMode() == 4 -> CommonTileDefaults.TileHeight
     else -> null
 }
+
+/**
+ * Keeps the round tiles of the card style as far from the sides as the editor does. Nothing moves
+ * then when the editor is closed, and the spaces between the tiles are the same.
+ */
+internal fun QsGridSpacing.withCardSides(roundSize: Dp?, classicStyle: Boolean): QsGridSpacing =
+    if (classicStyle || roundSize == null) this
+    else copy(sidePadding = maxOf(sidePadding, QsEditorSidePadding))
 
 private fun QsGridSpacing.cellWidth(width: Dp, count: Int) =
     (width - sidePadding * 2 - columns * (count - 1)) / count
@@ -167,7 +178,8 @@ constructor(
         val scope = rememberCoroutineScope()
 
         val classicStyle = rememberQSPanelStyle()
-        val spacing = qsGridSpacing(classicStyle)
+        val roundSize = qsRoundTileSize(classicStyle)
+        val spacing = qsGridSpacing(classicStyle).withCardSides(roundSize, classicStyle)
         val matrixxPanel = LocalMatrixxPanel.current
 
         if (QSMaterialExpressiveTiles.isEnabled && matrixxPanel == null) {
@@ -207,7 +219,6 @@ constructor(
                         .fastFilter { !it.isEmpty || blocks.isNotEmpty() }
                 }
             val spans = remember(cells) { cells.fastMap { it.span } }
-            val roundSize = qsRoundTileSize(classicStyle)
 
             BoxWithConstraints(modifier) {
                 val fitted = spacing.fitRoundTiles(maxWidth, columns, roundSize, classicStyle)

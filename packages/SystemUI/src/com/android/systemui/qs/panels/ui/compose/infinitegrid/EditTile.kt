@@ -2009,7 +2009,7 @@ private object EditModeTileDefaults {
     const val AUTO_SCROLL_DISTANCE = 100
     const val AUTO_SCROLL_SPEED = 2 // 2ms per pixel
     const val AVAILABLE_TILES_GRID_ALPHA = .32f
-    val CurrentTilesGridPadding = 10.dp
+    val CurrentTilesGridPadding = QsEditorSidePadding
     val AvailableTilesGridMinHeight = 200.dp
     val GridBackgroundCornerRadius = 28.dp
     val TilePlacementSpec =

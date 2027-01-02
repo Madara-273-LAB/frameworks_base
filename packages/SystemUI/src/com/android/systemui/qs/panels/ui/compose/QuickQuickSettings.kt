@@ -41,6 +41,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.controlInset
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.Tile
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.fitRoundTiles
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsRoundTileSize
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.withCardSides
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberQSPanelStyle
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberClassicTileRowSpacing
 import com.android.systemui.qs.panels.ui.viewmodel.BounceableTileViewModel
@@ -97,6 +98,7 @@ fun ContentScope.QuickQuickSettings(
                 )
             }
         } else {
+            val roundSize = qsRoundTileSize(classicStyle)
             val spacing = QsGridSpacing(
                 columns = if (useModifiedSpacing) {
                     CommonTileDefaults.TileColumnSpacing
@@ -105,8 +107,7 @@ fun ContentScope.QuickQuickSettings(
                 },
                 rows = classicRowSpacing,
                 sidePadding = if (useModifiedSpacing) 10.dp else 0.dp,
-            )
-            val roundSize = qsRoundTileSize(classicStyle)
+            ).withCardSides(roundSize, classicStyle)
             BoxWithConstraints {
                 val largeInset = spacing.controlInset(maxWidth, columns, roundSize, classicStyle)
                 VerticalSpannedGrid(
@@ -120,7 +121,7 @@ fun ContentScope.QuickQuickSettings(
                     },
                     spans = spans,
                     modifier = Modifier.sysuiResTag("qqs_tile_layout")
-                        .then(if (useModifiedSpacing) Modifier.padding(horizontal = 10.dp) else Modifier),
+                        .padding(horizontal = spacing.sidePadding),
                     keys = { sizedTiles[it].tile.spec },
                 ) { spanIndex, column, isFirstInColumn, isLastInColumn ->
                     val it = sizedTiles[spanIndex]
