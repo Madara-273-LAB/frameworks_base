@@ -750,8 +750,10 @@ constructor(
         if (!Flags.mediaCarouselArrows()) return
 
         val nPlayers = MediaPlayerData.players().size
+        // On a phone the arrows would leave no room for the title, and a swipe does the same.
+        val wideEnough = context.resources.configuration.smallestScreenWidthDp >= 600
         MediaPlayerData.players().forEachIndexed { index, mediaPlayer ->
-            if (nPlayers == 1 || currentlyDisableScrolling) {
+            if (!wideEnough || nPlayers == 1 || currentlyDisableScrolling) {
                 mediaPlayer.setPageArrowsVisible(false)
             } else {
                 mediaPlayer.setPageArrowsVisible(true)

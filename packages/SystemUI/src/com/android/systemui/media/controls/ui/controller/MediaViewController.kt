@@ -186,7 +186,7 @@ constructor(
                         // for large screen devices.
                         setBackgroundHeights(
                             context.resources.getDimensionPixelSize(
-                                R.dimen.qs_media_session_height_expanded
+                                R.dimen.stock_player_height_large
                             )
                         )
                     }
@@ -470,7 +470,7 @@ constructor(
                         MATCH_CONSTRAINT
                     } else {
                         context.resources.getDimensionPixelSize(
-                            R.dimen.qs_media_session_height_expanded
+                            R.dimen.stock_player_height_large
                         )
                     }
                 setBackgroundHeights(height)

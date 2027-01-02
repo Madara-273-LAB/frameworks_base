@@ -18,7 +18,9 @@ package com.android.systemui.media.controls.ui.binder
 
 import android.animation.Animator
 import android.animation.ObjectAnimator
+import android.text.TextUtils
 import android.text.format.DateUtils
+import android.widget.TextView
 import androidx.annotation.UiThread
 import androidx.lifecycle.Observer
 import com.android.app.animation.Interpolators
@@ -43,6 +45,9 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
     companion object {
         @JvmStatic val RESET_ANIMATION_DURATION_MS: Int = 750
         @JvmStatic val RESET_ANIMATION_THRESHOLD_MS: Int = 250
+        private const val MAX_PERCENTAGE = 100
+        private const val LINE_WIDTH_DP = 4f
+        private const val LINE_SEGMENT_DP = 20f
     }
 
     // Trace state loggers for playing and listening states of progress bar.
@@ -59,7 +64,7 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
         )
     val seekBarEnabledVerticalPadding =
         holder.seekBar.context.resources.getDimensionPixelSize(
-            R.dimen.qs_media_session_enabled_seekbar_vertical_padding
+            R.dimen.stock_player_line_padding
         )
     val seekBarDisabledVerticalPadding =
         holder.seekBar.context.resources.getDimensionPixelSize(
@@ -69,28 +74,15 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
     var animationEnabled: Boolean = true
 
     init {
-        val seekBarProgressWavelength =
-            holder.seekBar.context.resources
-                .getDimensionPixelSize(R.dimen.qs_media_seekbar_progress_wavelength)
-                .toFloat()
-        val seekBarProgressAmplitude =
-            holder.seekBar.context.resources
-                .getDimensionPixelSize(R.dimen.qs_media_seekbar_progress_amplitude)
-                .toFloat()
-        val seekBarProgressPhase =
-            holder.seekBar.context.resources
-                .getDimensionPixelSize(R.dimen.qs_media_seekbar_progress_phase)
-                .toFloat()
-        val seekBarProgressStrokeWidth =
-            holder.seekBar.context.resources
-                .getDimensionPixelSize(R.dimen.qs_media_seekbar_progress_stroke_width)
-                .toFloat()
+        val density = holder.seekBar.context.resources.displayMetrics.density
         val progressDrawable = holder.seekBar.progressDrawable as? SquigglyProgress
         progressDrawable?.let {
-            it.waveLength = seekBarProgressWavelength
-            it.lineAmplitude = seekBarProgressAmplitude
-            it.phaseSpeed = seekBarProgressPhase
-            it.strokeWidth = seekBarProgressStrokeWidth
+            // A straight line like in the player of the island. The wave and its dimensions belong
+            // to the other players.
+            it.waveLength = LINE_SEGMENT_DP * density
+            it.lineAmplitude = 0f
+            it.phaseSpeed = 0f
+            it.strokeWidth = LINE_WIDTH_DP * density
         }
     }
 
@@ -120,10 +112,15 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
         playingStateLogger.log("${data.playing}")
         listeningStateLogger.log("${data.listening}")
 
-        holder.seekBar.thumb.alpha = if (data.seekAvailable) 255 else 0
+        // The thumb only shows up under the finger.
+        holder.seekBar.thumb.alpha = if (data.seekAvailable && data.scrubbing) 255 else 0
         holder.seekBar.isEnabled = data.seekAvailable
         progressDrawable?.animate =
-            data.playing && !data.scrubbing && animationEnabled && data.listening
+            data.playing &&
+                !data.scrubbing &&
+                animationEnabled &&
+                data.listening &&
+                progressDrawable.lineAmplitude > 0f
         progressDrawable?.transitionEnabled = !data.seekAvailable
         
         val waveformSeekBar = holder.seekBar as? WaveformSeekBar
@@ -140,9 +137,9 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
         }
 
         holder.seekBar.setMax(data.duration)
-        if (data.scrubbing) {
-            holder.scrubbingTotalTimeView.text = formatTimeLabel(data.duration)
-        }
+        // A player that waits to be resumed only knows how far it got, as a percentage.
+        val hasTime = data.duration > MAX_PERCENTAGE
+        setTime(holder.scrubbingTotalTimeView, data.duration, hasTime)
 
         data.elapsedTime?.let {
             if (!data.scrubbing && !(seekBarResetAnimator?.isRunning ?: false)) {
@@ -159,10 +156,14 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
                 }
             }
 
-            if (data.scrubbing) {
-                holder.scrubbingElapsedTimeView.text = formatTimeLabel(it)
-            }
+            setTime(holder.scrubbingElapsedTimeView, it, hasTime)
         }
+    }
+
+    private fun setTime(view: TextView, milliseconds: Int, known: Boolean) {
+        val label = if (known) formatTimeLabel(milliseconds) else ""
+        // This runs several times a second, the text changes only once.
+        if (!TextUtils.equals(view.text, label)) view.text = label
     }
 
     /** Returns a time string suitable for display, e.g. "12:34" */

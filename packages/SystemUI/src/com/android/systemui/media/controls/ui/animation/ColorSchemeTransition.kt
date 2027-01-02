@@ -142,11 +142,7 @@ internal constructor(
         animatingColorTransitionFactory(primaryDefault, ::primaryFromScheme) { primaryColor ->
             val primaryColorList = ColorStateList.valueOf(primaryColor)
             mediaViewHolder.actionPlayPause.backgroundTintList = primaryColorList
-            mediaViewHolder.seamlessButton.backgroundTintList = primaryColorList
-            (mediaViewHolder.seamlessButton.background as? RippleDrawable)?.let {
-                it.setColor(primaryColorList)
-                it.effectColor = primaryColorList
-            }
+            mediaViewHolder.seekBar.progressTintList = primaryColorList
             mediaViewHolder.seekBar.progressBackgroundTintList = primaryColorList
         }
     }
@@ -155,8 +151,6 @@ internal constructor(
         animatingColorTransitionFactory(onPrimaryDefault, ::onPrimaryFromScheme) { onPrimaryColor ->
             val onPrimaryColorList = ColorStateList.valueOf(onPrimaryColor)
             mediaViewHolder.actionPlayPause.imageTintList = onPrimaryColorList
-            mediaViewHolder.seamlessText.setTextColor(onPrimaryColor)
-            mediaViewHolder.seamlessIcon.imageTintList = onPrimaryColorList
         }
     }
 

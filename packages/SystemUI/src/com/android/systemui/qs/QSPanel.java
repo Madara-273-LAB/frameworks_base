@@ -157,7 +157,7 @@ public class QSPanel extends LinearLayout implements Tunable {
             mHorizontalLinearLayout.addView(mHorizontalContentContainer, lp);
             if (SceneContainerFlag.isEnabled()) {
                 int mediaHeight = mContext.getResources()
-                        .getDimensionPixelSize(R.dimen.qs_media_session_height_expanded);
+                        .getDimensionPixelSize(R.dimen.stock_player_height_large);
                 lp = new LayoutParams(0, mediaHeight, 1);
                 mMediaViewPlaceHolderForScene = new View(mContext);
                 mHorizontalLinearLayout.addView(mMediaViewPlaceHolderForScene, lp);
@@ -401,7 +401,7 @@ public class QSPanel extends LinearLayout implements Tunable {
         if (mMediaViewPlaceHolderForScene != null) {
             ViewGroup.LayoutParams lp = mMediaViewPlaceHolderForScene.getLayoutParams();
             lp.height = mContext.getResources()
-                    .getDimensionPixelSize(R.dimen.qs_media_session_height_expanded);
+                    .getDimensionPixelSize(R.dimen.stock_player_height_large);
             mMediaViewPlaceHolderForScene.setLayoutParams(lp);
         }
     }

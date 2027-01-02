@@ -100,7 +100,7 @@ constructor(
             460
         )
     private val artworkHeight: Int =
-        context.resources.getDimensionPixelSize(R.dimen.qs_media_session_height_expanded)
+        context.resources.getDimensionPixelSize(R.dimen.stock_player_height_large)
 
     private val themeText =
         com.android.settingslib.Utils.getColorAttr(

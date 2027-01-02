@@ -17,7 +17,6 @@
 package com.android.systemui.qs.panels.ui.compose
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,12 +47,12 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
 import com.android.systemui.res.R
 
-/** The stock player is lower without its progress bar, see [MatrixxPanel.compactMedia]. */
+/** The compact player has a smaller cover, see [MatrixxPanel.compactMedia]. */
 @Composable
 internal fun matrixxPlayerHeight(panel: MatrixxPanel): Dp =
     dimensionResource(
-        if (panel.compactMedia) R.dimen.qs_media_session_height_collapsed
-        else R.dimen.qs_media_session_height_expanded
+        if (panel.compactMedia) R.dimen.stock_player_height
+        else R.dimen.stock_player_height_large
     )
 
 /**
@@ -71,19 +70,17 @@ internal fun MatrixxPlayerPreview(panel: MatrixxPanel, modifier: Modifier = Modi
             .qsTileBorder(surface = surface, content = colors.onSurface, shape = shape)
             .background(surface)
     ) {
-        Box(
-            Modifier.padding(16.dp).size(24.dp).background(colors.secondaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            SoundWave(colors.onSecondaryContainer, Modifier.size(14.dp), 1.5.dp)
-        }
-        Column(Modifier.align(Alignment.BottomCenter)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
+        val cover = if (panel.compactMedia) 50.dp else 76.dp
+        Column(Modifier.padding(start = 14.dp, top = 14.dp, end = 8.dp)) {
+            Row(Modifier.height(cover), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(cover)
+                        .background(colors.onSurface.copy(alpha = 0.08f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SoundWave(colors.primary, Modifier.size(24.dp), 2.dp)
+                }
+                Column(Modifier.weight(1f).padding(start = 14.dp, end = 6.dp)) {
                     Text(
                         stringResource(R.string.qs_matrixx_player),
                         color = colors.onSurface,
@@ -99,27 +96,24 @@ internal fun MatrixxPlayerPreview(panel: MatrixxPanel, modifier: Modifier = Modi
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (panel.compactMedia) {
-                    PreviewButton(Icons.Filled.SkipPrevious)
-                    PreviewButton(Icons.Filled.SkipNext)
-                }
+                PreviewButton(Icons.Filled.SkipPrevious)
                 Box(
-                    Modifier.size(60.dp, 42.dp).background(colors.secondaryContainer, CircleShape),
+                    Modifier.size(44.dp).background(colors.primary, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, null, tint = colors.onSecondaryContainer)
+                    Icon(Icons.Filled.PlayArrow, null, tint = colors.onPrimary)
                 }
+                PreviewButton(Icons.Filled.SkipNext)
             }
-            if (!panel.compactMedia) {
-                Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PreviewButton(Icons.Filled.SkipPrevious)
-                    Box(
-                        Modifier.weight(1f)
-                            .height(3.dp)
-                            .background(colors.onSurface.copy(alpha = 0.3f), CircleShape)
-                    )
-                    PreviewButton(Icons.Filled.SkipNext)
-                }
+            Box(
+                Modifier.padding(top = 2.dp, end = 6.dp).fillMaxWidth().height(36.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .height(4.dp)
+                        .background(colors.onSurface.copy(alpha = 0.18f), CircleShape)
+                )
             }
         }
     }
@@ -127,7 +121,7 @@ internal fun MatrixxPlayerPreview(panel: MatrixxPanel, modifier: Modifier = Modi
 
 @Composable
 private fun PreviewButton(icon: ImageVector) {
-    Box(Modifier.size(48.dp, 42.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface)
     }
 }

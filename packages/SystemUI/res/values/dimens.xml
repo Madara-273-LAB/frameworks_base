@@ -2325,4 +2325,9 @@
 
     <dimen name="wifi_standard_spacer_width">1sp</dimen>
 
+    <!-- The stock player. It has sizes of its own, as the panel styles overlay those of AOSP. -->
+    <dimen name="stock_player_height">108dp</dimen>
+    <dimen name="stock_player_height_large">134dp</dimen>
+    <dimen name="stock_player_line_padding">12dp</dimen>
+    <dimen name="stock_player_time_text_size">11sp</dimen>
 </resources>

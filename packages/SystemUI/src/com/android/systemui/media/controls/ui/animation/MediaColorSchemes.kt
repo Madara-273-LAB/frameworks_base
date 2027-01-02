@@ -20,7 +20,7 @@ import com.android.systemui.monet.ColorScheme
 
 internal fun backgroundFromScheme(scheme: ColorScheme) = scheme.materialScheme.getOnSurface()
 
-internal fun primaryFromScheme(scheme: ColorScheme) = scheme.materialScheme.getPrimaryFixed()
+internal fun primaryFromScheme(scheme: ColorScheme) = scheme.materialScheme.getPrimaryFixedDim()
 
 internal fun onPrimaryFromScheme(scheme: ColorScheme) = scheme.materialScheme.getOnPrimaryFixed()
 

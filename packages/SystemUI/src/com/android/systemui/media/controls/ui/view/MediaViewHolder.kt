@@ -55,6 +55,7 @@ class MediaViewHolder constructor(itemView: View) {
     val turbulenceNoiseView =
         itemView.requireViewById<TurbulenceNoiseView>(R.id.turbulence_noise_view)
     val loadingEffectView = itemView.requireViewById<LoadingEffectView>(R.id.loading_effect_view)
+    val coverView = itemView.requireViewById<ImageView>(R.id.media_cover)
     val appIcon = itemView.requireViewById<ImageView>(R.id.icon)
     val titleText = itemView.requireViewById<TextView>(R.id.header_title)
     val artistText = itemView.requireViewById<TextView>(R.id.header_artist)
@@ -78,7 +79,6 @@ class MediaViewHolder constructor(itemView: View) {
     // Seekbar views - dynamically replaced based on settings
     var seekBar: SeekBar = itemView.requireViewById(R.id.media_progress_bar)
         private set
-    // These views are only shown while the user is actively scrubbing
     val scrubbingElapsedTimeView: TextView =
         itemView.requireViewById(R.id.media_scrubbing_elapsed_time)
     val scrubbingTotalTimeView: TextView = itemView.requireViewById(R.id.media_scrubbing_total_time)
@@ -209,6 +209,7 @@ class MediaViewHolder constructor(itemView: View) {
 
         val controlsIds: Set<Int> =
             mutableSetOf(
+                    R.id.media_cover,
                     R.id.icon,
                     R.id.app_name,
                     R.id.header_title,
@@ -243,8 +244,7 @@ class MediaViewHolder constructor(itemView: View) {
         val expandedBottomActionIds =
             setOf(
                 R.id.media_progress_bar,
-                R.id.actionPrev,
-                R.id.actionNext,
+                R.id.media_seamless,
                 R.id.action0,
                 R.id.action1,
                 R.id.action2,
@@ -259,7 +259,11 @@ class MediaViewHolder constructor(itemView: View) {
                 R.id.header_title,
                 R.id.header_artist,
                 R.id.media_explicit_indicator,
+                R.id.media_cover,
+                R.id.icon,
+                R.id.actionPrev,
                 R.id.actionPlayPause,
+                R.id.actionNext,
                 R.id.page_left,
                 R.id.page_right,
             )

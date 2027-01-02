@@ -40,11 +40,8 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.Animatable;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
-import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.TransitionDrawable;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -96,6 +93,7 @@ import com.android.systemui.media.controls.ui.animation.ColorSchemeTransition;
 import com.android.systemui.media.controls.ui.animation.MediaColorSchemesKt;
 import com.android.systemui.media.controls.ui.animation.MetadataAnimationHandler;
 import com.android.systemui.media.controls.ui.binder.SeekBarObserver;
+import com.android.systemui.media.controls.ui.drawable.MediaCardArt;
 import com.android.systemui.media.controls.ui.view.GutsViewHolder;
 import com.android.systemui.media.controls.ui.view.MediaViewHolder;
 import com.android.systemui.media.controls.ui.viewmodel.SeekBarViewModel;
@@ -126,7 +124,6 @@ import com.android.systemui.surfaceeffects.turbulencenoise.TurbulenceNoiseAnimat
 import com.android.systemui.surfaceeffects.turbulencenoise.TurbulenceNoiseController;
 import com.android.systemui.surfaceeffects.turbulencenoise.TurbulenceNoiseShader.Companion.Type;
 import com.android.systemui.surfaceeffects.turbulencenoise.TurbulenceNoiseView;
-import com.android.systemui.util.ColorUtilKt;
 import com.android.systemui.util.animation.TransitionLayout;
 import com.android.systemui.util.concurrency.DelayableExecutor;
 import com.android.systemui.util.settings.SecureSettings;
@@ -153,21 +150,7 @@ public class MediaControlPanel {
     private static final float DISABLED_ALPHA = 0.38f;
     private static final Intent SETTINGS_INTENT = new Intent(ACTION_MEDIA_CONTROLS_SETTINGS);
 
-    // Buttons to show in small player when using semantic actions
-    private static final List<Integer> SEMANTIC_ACTIONS_COMPACT = List.of(
-            R.id.actionPlayPause,
-            R.id.actionPrev,
-            R.id.actionNext
-    );
-
-    // Buttons that should get hidden when we're scrubbing (they will be replaced with the views
-    // showing scrubbing time)
-    private static final List<Integer> SEMANTIC_ACTIONS_HIDE_WHEN_SCRUBBING = List.of(
-            R.id.actionPrev,
-            R.id.actionNext
-    );
-
-    // Buttons to show in small player when using semantic actions
+    // Buttons to show when using semantic actions
     private static final List<Integer> SEMANTIC_ACTIONS_ALL = List.of(
             R.id.actionPlayPause,
             R.id.actionPrev,
@@ -179,8 +162,6 @@ public class MediaControlPanel {
     // Time in millis for playing turbulence noise that is played after a touch ripple.
     @VisibleForTesting
     static final long TURBULENCE_NOISE_PLAY_DURATION = 7500L;
-    public static final float MEDIA_PLAYER_SCRIM_START_ALPHA = 0.65f;
-    public static final float MEDIA_PLAYER_SCRIM_END_ALPHA = 0.75f;
 
     private final SeekBarViewModel mSeekBarViewModel;
     private final CommunalSceneInteractor mCommunalSceneInteractor;
@@ -220,11 +201,8 @@ public class MediaControlPanel {
     private InstanceId mInstanceId;
     private String mPackageName;
 
-    private boolean mIsScrubbing = false;
     private boolean mIsSeekBarEnabled = false;
 
-    private final SeekBarViewModel.ScrubbingChangeListener mScrubbingChangeListener =
-            this::setIsScrubbing;
     private final SeekBarViewModel.EnabledChangeListener mEnabledChangeListener =
             this::setIsSeekBarEnabled;
     private final SeekBarViewModel.ContentDescriptionListener mContentDescriptionListener =
@@ -337,7 +315,6 @@ public class MediaControlPanel {
         if (mSeekBarObserver != null) {
             mSeekBarViewModel.getProgress().removeObserver(mSeekBarObserver);
         }
-        mSeekBarViewModel.removeScrubbingChangeListener(mScrubbingChangeListener);
         mSeekBarViewModel.removeEnabledChangeListener(mEnabledChangeListener);
         mSeekBarViewModel.removeContentDescriptionListener(mContentDescriptionListener);
         mSeekBarViewModel.onDestroy();
@@ -394,19 +371,6 @@ public class MediaControlPanel {
         return mSeekBarViewModel.getListening();
     }
 
-    /** Sets whether the user is touching the seek bar to change the track position. */
-    private void setIsScrubbing(boolean isScrubbing) {
-        if (mMediaData == null || mMediaData.getSemanticActions() == null) {
-            return;
-        }
-        if (isScrubbing == this.mIsScrubbing) {
-            return;
-        }
-        this.mIsScrubbing = isScrubbing;
-        mMainExecutor.execute(() ->
-                updateDisplayForScrubbingChange(mMediaData.getSemanticActions()));
-    }
-
     private void setIsSeekBarEnabled(boolean isSeekBarEnabled) {
         if (isSeekBarEnabled == this.mIsSeekBarEnabled) {
             return;
@@ -456,7 +420,6 @@ public class MediaControlPanel {
         mSeekBarObserver = new SeekBarObserver(vh);
         mSeekBarViewModel.getProgress().observeForever(mSeekBarObserver);
         mSeekBarViewModel.attachTouchHandlers(vh.getSeekBar());
-        mSeekBarViewModel.setScrubbingChangeListener(mScrubbingChangeListener);
         mSeekBarViewModel.setEnabledChangeListener(mEnabledChangeListener);
         mSeekBarViewModel.setContentDescriptionListener(mContentDescriptionListener);
         mMediaViewController.attach(player);
@@ -592,7 +555,6 @@ public class MediaControlPanel {
         bindOutputSwitcherChip(data);
         bindGutsMenuForPlayer(data);
         bindPlayerContentDescription(data);
-        bindScrubbingTime(data);
         bindActionButtons(data);
         bindDeviceSuggestion(data);
         bindPageButtons();
@@ -675,7 +637,6 @@ public class MediaControlPanel {
         }
         View deviceSuggestionButton = mMediaViewHolder.getDeviceSuggestionButton();
         View deviceSuggestionContainer = mMediaViewHolder.getDeviceSuggestionContainer();
-        TextView deviceText = mMediaViewHolder.getSeamlessText();
         @Nullable SuggestionData suggestionData = data.getSuggestionData();
         if (suggestionData != null) {
             mOnSuggestionSpaceVisibleRunnable = suggestionData.getOnSuggestionSpaceVisible();
@@ -685,8 +646,6 @@ public class MediaControlPanel {
             if (suggestionDeviceData != null
                     && isValidSuggestion(suggestionDeviceData)
                     && !data.getResumption()) {
-                // Don't show the OSw device text if we have a suggestion: just show the icon
-                deviceText.setVisibility(View.GONE);
                 setSuggestionClickListener(suggestionDeviceData);
                 setSuggestionText(suggestionDeviceData);
                 setSuggestionIcon(suggestionDeviceData);
@@ -701,7 +660,6 @@ public class MediaControlPanel {
         // is manipulated by the TransitionLayout and the Guts animation logic.
         deviceSuggestionContainer.setImportantForAccessibility(
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        deviceText.setVisibility(View.VISIBLE);
         return;
     }
 
@@ -874,6 +832,8 @@ public class MediaControlPanel {
                 new Triple(data.getSong(), data.getArtist(), data.isExplicit()),
                 () -> {
                     titleText.setText(data.getSong());
+                    // A long title moves by.
+                    titleText.setSelected(true);
                     artistText.setText(data.getArtist());
                     setVisibleAndAlpha(expandedSet, R.id.media_explicit_indicator,
                             data.isExplicit());
@@ -940,16 +900,15 @@ public class MediaControlPanel {
             int screenHeight = bounds.height();
             Drawable albumArt = getScaledBackground(artworkIcon, screenWidth, screenHeight);
             WallpaperColors wallpaperColors = getWallpaperColor(artworkIcon);
+            Bitmap cover = wallpaperColors == null
+                    ? null : MediaCardArt.cover(mContext, artworkIcon);
             boolean darkTheme = false;
             if (wallpaperColors != null) {
                 mutableColorScheme = new ColorScheme(wallpaperColors, darkTheme,
                         ThemeStyle.CONTENT);
-                artwork = addGradientToPlayerAlbum(artworkIcon, mutableColorScheme, finalWidth,
-                        finalHeight);
                 isArtworkBound = true;
             } else {
                 // If there's no artwork, use colors from the app icon
-                artwork = new ColorDrawable(Color.TRANSPARENT);
                 isArtworkBound = false;
                 try {
                     Drawable icon = mContext.getPackageManager()
@@ -964,6 +923,8 @@ public class MediaControlPanel {
             }
 
             final ColorScheme colorScheme = mutableColorScheme;
+            artwork = MediaCardArt.backdrop(mContext, cover,
+                    MediaColorSchemesKt.primaryFromScheme(colorScheme), finalWidth, finalHeight);
             mMainExecutor.execute(() -> {
                 // Cancel the request if a later one arrived first
                 if (mMediaViewHolder == null || reqId < mArtworkBoundId) {
@@ -1006,6 +967,15 @@ public class MediaControlPanel {
                     }
                     mPrevArtwork = artwork;
                     mIsArtworkBound = isArtworkBound;
+                }
+
+                ImageView coverView = mMediaViewHolder.getCoverView();
+                if (cover != null) {
+                    coverView.clearColorFilter();
+                    coverView.setImageBitmap(cover);
+                } else {
+                    coverView.setImageResource(R.drawable.stock_player_sound_wave);
+                    coverView.setColorFilter(mColorSchemeTransition.getSurfaceEffectColor());
                 }
 
                 // App icon - use notification icon
@@ -1060,26 +1030,6 @@ public class MediaControlPanel {
         return null;
     }
 
-    @VisibleForTesting
-    protected LayerDrawable addGradientToPlayerAlbum(Icon artworkIcon,
-            ColorScheme mutableColorScheme, int width, int height) {
-        Drawable albumArt = getScaledBackground(artworkIcon, width, height);
-        GradientDrawable gradient = (GradientDrawable) mContext.getDrawable(
-                R.drawable.qs_media_scrim).mutate();
-        return setupGradientColorOnDrawable(albumArt, gradient, mutableColorScheme,
-                MEDIA_PLAYER_SCRIM_START_ALPHA, MEDIA_PLAYER_SCRIM_END_ALPHA);
-    }
-
-    private LayerDrawable setupGradientColorOnDrawable(Drawable albumArt, GradientDrawable gradient,
-            ColorScheme mutableColorScheme, float startAlpha, float endAlpha) {
-        int color = MediaColorSchemesKt.backgroundFromScheme(mutableColorScheme);
-        gradient.setColors(new int[]{
-                ColorUtilKt.getColorWithAlpha(color, startAlpha),
-                ColorUtilKt.getColorWithAlpha(color, endAlpha),
-        });
-        return new LayerDrawable(new Drawable[]{albumArt, gradient});
-    }
-
     private void scaleTransitionDrawableLayer(TransitionDrawable transitionDrawable, int layer,
             int targetWidth, int targetHeight) {
         Drawable drawable = transitionDrawable.getDrawable(layer);
@@ -1119,7 +1069,7 @@ public class MediaControlPanel {
             }
         } else {
             // Hide buttons that only appear for semantic actions
-            for (int id : SEMANTIC_ACTIONS_COMPACT) {
+            for (int id : List.of(R.id.actionPlayPause, R.id.actionPrev, R.id.actionNext)) {
                 setVisibleAndAlpha(collapsedSet, id, false);
                 setVisibleAndAlpha(expandedSet, id, false);
             }
@@ -1178,13 +1128,6 @@ public class MediaControlPanel {
         ConstraintSet collapsedSet = mMediaViewController.getCollapsedLayout();
         setVisibleAndAlpha(collapsedSet, R.id.page_left, visible);
         setVisibleAndAlpha(collapsedSet, R.id.page_right, visible);
-
-        int guidelineDimen = visible
-                ? R.dimen.qs_media_session_collapsed_guideline_with_arrows
-                : R.dimen.qs_media_session_collapsed_guideline;
-        collapsedSet.setGuidelineEnd(
-                R.id.action_button_guideline,
-                mContext.getResources().getDimensionPixelSize(guidelineDimen));
     }
 
     void setPageLeftEnabled(boolean enabled) {
@@ -1200,9 +1143,14 @@ public class MediaControlPanel {
     }
 
     private void updateSeekBarVisibility() {
-        ConstraintSet expandedSet = mMediaViewController.getExpandedLayout();
-        expandedSet.setVisibility(R.id.media_progress_bar, getSeekBarVisibility());
-        expandedSet.setAlpha(R.id.media_progress_bar, mIsSeekBarEnabled ? 1.0f : 0.0f);
+        for (ConstraintSet set : List.of(mMediaViewController.getExpandedLayout(),
+                mMediaViewController.getCollapsedLayout())) {
+            for (int id : List.of(R.id.media_progress_bar, R.id.media_scrubbing_elapsed_time,
+                    R.id.media_scrubbing_total_time)) {
+                set.setVisibility(id, getSeekBarVisibility());
+                set.setAlpha(id, mIsSeekBarEnabled ? 1.0f : 0.0f);
+            }
+        }
     }
 
     private int getSeekBarVisibility() {
@@ -1372,16 +1320,11 @@ public class MediaControlPanel {
             MediaButton semanticActions) {
         ConstraintSet collapsedSet = mMediaViewController.getCollapsedLayout();
         ConstraintSet expandedSet = mMediaViewController.getExpandedLayout();
-        boolean showInCompact = SEMANTIC_ACTIONS_COMPACT.contains(buttonId);
-        boolean hideWhenScrubbing = SEMANTIC_ACTIONS_HIDE_WHEN_SCRUBBING.contains(buttonId);
-        boolean shouldBeHiddenDueToScrubbing =
-                scrubbingTimeViewsEnabled(semanticActions) && hideWhenScrubbing && mIsScrubbing;
-        boolean visible = mediaAction != null && !shouldBeHiddenDueToScrubbing;
+        boolean visible = mediaAction != null;
 
         int notVisibleValue;
-        if (!shouldBeHiddenDueToScrubbing
-                && ((buttonId == R.id.actionPrev && semanticActions.getReservePrev())
-                || (buttonId == R.id.actionNext && semanticActions.getReserveNext()))) {
+        if ((buttonId == R.id.actionPrev && semanticActions.getReservePrev())
+                || (buttonId == R.id.actionNext && semanticActions.getReserveNext())) {
             notVisibleValue = ConstraintSet.INVISIBLE;
             mMediaViewHolder.getAction(buttonId).setFocusable(visible);
             mMediaViewHolder.getAction(buttonId).setClickable(visible);
@@ -1389,40 +1332,7 @@ public class MediaControlPanel {
             notVisibleValue = ConstraintSet.GONE;
         }
         setVisibleAndAlpha(expandedSet, buttonId, visible, notVisibleValue);
-        setVisibleAndAlpha(collapsedSet, buttonId, visible && showInCompact);
-    }
-
-    /** Updates all the views that might change due to a scrubbing state change. */
-    private void updateDisplayForScrubbingChange(@NonNull MediaButton semanticActions) {
-        // Update visibilities of the scrubbing time views and the scrubbing-dependent buttons.
-        bindScrubbingTime(mMediaData);
-        SEMANTIC_ACTIONS_HIDE_WHEN_SCRUBBING.forEach((id) -> setSemanticButtonVisibleAndAlpha(
-                id, semanticActions.getActionById(id), semanticActions));
-        if (!mMetadataAnimationHandler.isRunning()) {
-            // Trigger a state refresh so that we immediately update visibilities.
-            mMediaViewController.refreshState();
-        }
-    }
-
-    private void bindScrubbingTime(MediaData data) {
-        ConstraintSet expandedSet = mMediaViewController.getExpandedLayout();
-        int elapsedTimeId = mMediaViewHolder.getScrubbingElapsedTimeView().getId();
-        int totalTimeId = mMediaViewHolder.getScrubbingTotalTimeView().getId();
-
-        boolean visible = scrubbingTimeViewsEnabled(data.getSemanticActions()) && mIsScrubbing;
-        setVisibleAndAlpha(expandedSet, elapsedTimeId, visible);
-        setVisibleAndAlpha(expandedSet, totalTimeId, visible);
-        // Collapsed view is always GONE as set in XML, so doesn't need to be updated dynamically
-    }
-
-    private boolean scrubbingTimeViewsEnabled(@Nullable MediaButton semanticActions) {
-        // The scrubbing time views replace the SEMANTIC_ACTIONS_HIDE_WHEN_SCRUBBING action views,
-        // so we should only allow scrubbing times to be shown if those action views are present.
-        return semanticActions != null && SEMANTIC_ACTIONS_HIDE_WHEN_SCRUBBING.stream().allMatch(
-                id -> (semanticActions.getActionById(id) != null
-                        || ((id == R.id.actionPrev && semanticActions.getReservePrev())
-                        || (id == R.id.actionNext && semanticActions.getReserveNext())))
-        );
+        setVisibleAndAlpha(collapsedSet, buttonId, visible, notVisibleValue);
     }
 
     @Nullable
