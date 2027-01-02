@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -76,10 +75,7 @@ internal fun MatrixxPlayerPreview(panel: MatrixxPanel, modifier: Modifier = Modi
             Modifier.padding(16.dp).size(24.dp).background(colors.secondaryContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.MusicNote, null,
-                Modifier.size(16.dp), tint = colors.onSecondaryContainer,
-            )
+            SoundWave(colors.onSecondaryContainer, Modifier.size(14.dp), 1.5.dp)
         }
         Column(Modifier.align(Alignment.BottomCenter)) {
             Row(

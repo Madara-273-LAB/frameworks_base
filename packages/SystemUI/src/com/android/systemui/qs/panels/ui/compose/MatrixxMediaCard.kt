@@ -14,6 +14,7 @@ import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headset
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +79,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.CustomColorScheme
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.qsTileBorder
 import com.android.systemui.res.R
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 internal const val MATRIXX_MEDIA_STYLE_COVER = 0
@@ -217,7 +219,7 @@ private fun CoverCard(
                 )
             )
         } else {
-            NoteBackground(Modifier.matchParentSize())
+            WaveBackground(card.idle, Modifier.matchParentSize())
         }
         AppBadge(
             card.packageName, 24.dp,
@@ -295,13 +297,10 @@ private fun TileCard(
                 } else {
                     Box(
                         Modifier.matchParentSize().clip(RoundedCornerShape(12.dp))
-                            .background(colors.button),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.MusicNote, null,
-                            Modifier.size(24.dp), tint = colors.onButton,
-                        )
+                        SoundWave(MaterialTheme.colorScheme.primary, Modifier.size(26.dp), 2.5.dp)
                     }
                 }
                 AppBadge(
@@ -381,16 +380,44 @@ private fun ThemeBackground(modifier: Modifier) {
     )
 }
 
-/** For a track without a cover: the theme color with a large note. */
+/** For a track without a cover: the theme color with a calm sound wave above the text. */
 @Composable
-private fun NoteBackground(modifier: Modifier) {
+private fun WaveBackground(idle: Boolean, modifier: Modifier) {
     Box(modifier) {
         ThemeBackground(Modifier.matchParentSize())
-        Icon(
-            Icons.Filled.MusicNote, null,
-            Modifier.align(Alignment.TopEnd).offset(x = 18.dp, y = (-10).dp).size(150.dp),
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-        )
+        // Keeps clear of the badge and the output button, and of the text below.
+        Box(
+            Modifier.matchParentSize()
+                .padding(start = 48.dp, end = 48.dp, top = 14.dp, bottom = if (idle) 66.dp else 98.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            SoundWave(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                Modifier.fillMaxWidth().height(56.dp),
+            )
+        }
+    }
+}
+
+private val WaveHeights = floatArrayOf(1f, 0.56f, 0.8f, 0.4f, 0.62f, 0.3f, 0.44f, 0.2f, 0.28f)
+
+/** Even bars, mirrored around the middle and fading out to both sides. */
+@Composable
+internal fun SoundWave(color: Color, modifier: Modifier, bar: Dp = 4.dp) {
+    Canvas(modifier) {
+        val width = bar.toPx()
+        val step = width * 2
+        val side = ((size.width - width) / 2 / step).toInt().coerceIn(0, WaveHeights.lastIndex)
+        for (i in -side..side) {
+            val distance = abs(i)
+            val height = (size.height * WaveHeights[distance]).coerceAtLeast(width)
+            drawRoundRect(
+                color = color.copy(alpha = color.alpha * (1f - 0.7f * distance / (side + 1))),
+                topLeft = Offset(center.x + i * step - width / 2, center.y - height / 2),
+                size = Size(width, height),
+                cornerRadius = CornerRadius(width / 2),
+            )
+        }
     }
 }
 
